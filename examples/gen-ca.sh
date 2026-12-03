@@ -39,7 +39,7 @@ EOF
 # shipped as macOS system /usr/bin/openssl) mishandles the one-step form,
 # emitting EC parameters that Go's x509 parser rejects with "invalid ECDSA
 # parameters" when gatekeeper loads the CA.
-openssl ecparam -name prime256v1 -genkey -noout -out ca.key
+openssl ecparam -name secp384r1 -genkey -noout -out ca.key
 openssl req -new -x509 -key ca.key -days 365 \
   -out ca.crt \
   -config "$openssl_config" -extensions v3_ca \
