@@ -14,10 +14,10 @@ The repo ships a script:
 cd examples && ./gen-ca.sh        # writes ca.crt + ca.key, refuses to overwrite
 ```
 
-Or directly with openssl (EC P-256, 1-year, CA basic constraints):
+Or directly with openssl (EC P-384, 1-year, CA basic constraints):
 
 ```bash
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 \
   -days 365 -nodes \
   -keyout ca.key -out ca.crt \
   -subj "/CN=My Gatekeeper CA" \
