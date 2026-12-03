@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/tls"
@@ -16,6 +17,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -28,6 +30,7 @@ type CA struct {
 	certPEM []byte
 	keyPEM  []byte
 
+	mldsa        bool
 	certCache    map[string]*list.Element
 	certLRU      *list.List
 	cacheMu      sync.Mutex
@@ -110,14 +113,47 @@ func LoadCA(certPEM, keyPEM []byte) (*CA, error) {
 		return nil, fmt.Errorf("parsing CA key: %w", err)
 	}
 
+	if _, ok := key.(*mldsa.PrivateKey); ok {
+		if err := checkMLDSACA(cert, key); err != nil {
+			return nil, err
+		}
+	}
+
 	return &CA{
 		cert:      cert,
 		key:       key,
 		certPEM:   certPEM,
 		keyPEM:    keyPEM,
+		mldsa:     isMLDSAKey(key),
 		certCache: make(map[string]*list.Element),
 		certLRU:   list.New(),
 	}, nil
+}
+
+func isMLDSAKey(key crypto.Signer) bool {
+	_, ok := key.(*mldsa.PrivateKey)
+	return ok
+}
+
+// checkMLDSACA rejects an ML-DSA CA that mints leaves no TLS client can
+// verify: the key must be ML-DSA-65 and match the certificate.
+func checkMLDSACA(cert *x509.Certificate, key crypto.Signer) error {
+	priv := key.(*mldsa.PrivateKey)
+	if priv.PublicKey().Parameters() != mldsa.MLDSA65() {
+		return fmt.Errorf("ML-DSA CA key must be ML-DSA-65")
+	}
+	pub, ok := cert.PublicKey.(*mldsa.PublicKey)
+	if !ok || !pub.Equal(priv.PublicKey()) {
+		return fmt.Errorf("ML-DSA CA key does not match the CA certificate")
+	}
+	return nil
+}
+
+// IsMLDSA reports whether the CA signs with ML-DSA and so mints ML-DSA-65
+// leaf certificates. Only TLS 1.3 clients that advertise ML-DSA-65 can use
+// them.
+func (ca *CA) IsMLDSA() bool {
+	return ca.mldsa
 }
 
 // parsePrivateKey tries multiple key formats: PKCS1 (RSA), PKCS8 (RSA/EC/Ed25519),
@@ -211,6 +247,9 @@ func (ca *CA) CertPEM() []byte {
 }
 
 // GenerateCert creates a certificate for the given host signed by the CA.
+// A classic CA mints ECDSA P-384 leaves; an ML-DSA CA mints ML-DSA-65 leaves.
+// Each CA has its own cache, so a host never gets a cached leaf of the wrong
+// type.
 func (ca *CA) GenerateCert(host string) (*tls.Certificate, error) {
 	// Check cache first
 	ca.cacheMu.Lock()
@@ -223,7 +262,15 @@ func (ca *CA) GenerateCert(host string) (*tls.Certificate, error) {
 	ca.cacheMu.Unlock()
 
 	// Generate new certificate
-	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	var (
+		key crypto.Signer
+		err error
+	)
+	if ca.mldsa {
+		key, err = mldsa.GenerateKey(mldsa.MLDSA65())
+	} else {
+		key, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("generating key: %w", err)
 	}
@@ -252,7 +299,7 @@ func (ca *CA) GenerateCert(host string) (*tls.Certificate, error) {
 		template.DNSNames = []string{host}
 	}
 
-	certDER, err := x509.CreateCertificate(rand.Reader, template, ca.cert, &key.PublicKey, ca.key)
+	certDER, err := x509.CreateCertificate(rand.Reader, template, ca.cert, key.Public(), ca.key)
 	if err != nil {
 		return nil, fmt.Errorf("creating certificate: %w", err)
 	}
@@ -285,4 +332,24 @@ func (ca *CA) GenerateCert(host string) (*tls.Certificate, error) {
 	ca.cacheMu.Unlock()
 
 	return cert, nil
+}
+
+// certificateFor returns the leaf for host. It returns the ML-DSA-65 leaf only
+// when an ML-DSA CA is configured and the client negotiates TLS 1.3 and lists
+// ML-DSA-65 in signature_algorithms (the signature of the handshake). A client
+// that lists ML-DSA only in signature_algorithms_cert, or not at all, gets the
+// classic leaf. Without an ML-DSA CA the result is always the classic leaf.
+func (p *Proxy) certificateFor(host string, hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if p.mldsaCA != nil && clientAcceptsMLDSA(hello) {
+		return p.mldsaCA.GenerateCert(host)
+	}
+	return p.ca.GenerateCert(host)
+}
+
+func clientAcceptsMLDSA(hello *tls.ClientHelloInfo) bool {
+	if hello == nil {
+		return false
+	}
+	return slices.Contains(hello.SupportedVersions, tls.VersionTLS13) &&
+		slices.Contains(hello.SignatureSchemes, tls.MLDSA65)
 }

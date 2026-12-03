@@ -4009,3 +4009,16 @@ func TestNewLogsToOptionsLogger(t *testing.T) {
 		t.Errorf("Options.Logger output = %q, want the startup line with version", got)
 	}
 }
+
+func TestLoadMLDSACA_ConfigValidation(t *testing.T) {
+	s := &Server{proxy: proxy.NewProxy()}
+	if err := s.loadMLDSACA(&Config{}); err != nil {
+		t.Fatalf("no ML-DSA CA configured: %v", err)
+	}
+	if err := s.loadMLDSACA(&Config{TLS: TLSConfig{MLDSACACert: "x"}}); err == nil {
+		t.Error("cert without key accepted")
+	}
+	if err := s.loadMLDSACA(&Config{TLS: TLSConfig{MLDSACACert: "x", MLDSACAKey: "y"}}); err == nil {
+		t.Error("ML-DSA CA without classic CA accepted")
+	}
+}

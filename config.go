@@ -81,6 +81,13 @@ type ProxyConfig struct {
 type TLSConfig struct {
 	CACert string `yaml:"ca_cert"`
 	CAKey  string `yaml:"ca_key"`
+
+	// MLDSACACert and MLDSACAKey optionally add an ML-DSA-65 CA. Clients that
+	// negotiate TLS 1.3 and advertise ML-DSA-65 receive an ML-DSA-65 leaf from
+	// it; all other clients keep the leaf from CACert. Both fields are set
+	// together, and require CACert and CAKey.
+	MLDSACACert string `yaml:"mldsa_ca_cert,omitempty"`
+	MLDSACAKey  string `yaml:"mldsa_ca_key,omitempty"`
 }
 
 // CredentialConfig is the YAML configuration form of proxy.Credential.

@@ -189,6 +189,22 @@ tls:
 
 Both `ca_cert` and `ca_key` must be set together. The proxy uses this CA to dynamically generate per-host certificates for TLS interception. Clients must trust this CA certificate.
 
+### tls.mldsa_ca_cert and tls.mldsa_ca_key
+
+File paths to an optional PEM-encoded ML-DSA-65 CA certificate and its PKCS#8 private key.
+
+```yaml
+tls:
+  mldsa_ca_cert: /etc/gatekeeper/mldsa-ca.pem
+  mldsa_ca_key: /etc/gatekeeper/mldsa-ca-key.pem
+```
+
+- **Type:** `string`
+- **Required:** No
+- **Default:** — (no ML-DSA leaves; behavior is the same as without these fields)
+
+Set both fields together, and only with `ca_cert` and `ca_key`. A client that negotiates TLS 1.3 and lists ML-DSA-65 in `signature_algorithms` receives an ML-DSA-65 leaf certificate signed by this CA. Every other client receives the leaf from `ca_cert`. Clients must trust both CA certificates. Gatekeeper cannot see `signature_algorithms_cert`, so a client that lists ML-DSA-65 for handshake signatures but cannot verify ML-DSA certificate chains fails to connect.
+
 ---
 
 ## postgres

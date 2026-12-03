@@ -52,6 +52,18 @@ func (p *Proxy) SetCA(ca *CA) {
 	p.ca = ca
 }
 
+// SetMLDSACA sets an optional ML-DSA CA. A client that negotiates TLS 1.3 and
+// advertises ML-DSA-65 in signature_algorithms receives an ML-DSA-65 leaf
+// from this CA; every other client keeps the leaf from the CA set by SetCA.
+// It returns an error when ca does not use an ML-DSA-65 key.
+func (p *Proxy) SetMLDSACA(ca *CA) error {
+	if ca != nil && !ca.IsMLDSA() {
+		return fmt.Errorf("CA is not an ML-DSA CA")
+	}
+	p.mldsaCA = ca
+	return nil
+}
+
 // SetUpstreamCAs sets a custom CA pool for verifying upstream (origin server)
 // TLS certificates during CONNECT interception. When nil (the default), the
 // system root certificates are used. This is useful for environments with

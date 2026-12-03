@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## Unreleased
+
+### Added
+
+- **Optional ML-DSA-65 CA for TLS interception** (`proxy/ca.go`, `proxy/options.go`, `config.go`, `gatekeeper.go`) — `tls.mldsa_ca_cert` and `tls.mldsa_ca_key` add a second CA. A client that negotiates TLS 1.3 and lists ML-DSA-65 in `signature_algorithms` receives an ML-DSA-65 leaf signed by it. Every other client keeps the ECDSA P-384 leaf from `tls.ca_cert`. Applies to CONNECT interception and the Postgres listener. Clients must trust both CAs. With no ML-DSA CA configured, behavior is unchanged. New API: `Proxy.SetMLDSACA`, `CA.IsMLDSA`.
+
 ## v0.40.2 — 2026-12-03
 
 ### Security

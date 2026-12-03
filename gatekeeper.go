@@ -170,6 +170,34 @@ func (s *Server) loadCA(cfg *Config) error {
 		}
 		s.proxy.SetCA(ca)
 	}
+	return s.loadMLDSACA(cfg)
+}
+
+func (s *Server) loadMLDSACA(cfg *Config) error {
+	if cfg.TLS.MLDSACACert == "" && cfg.TLS.MLDSACAKey == "" {
+		return nil
+	}
+	if cfg.TLS.MLDSACACert == "" || cfg.TLS.MLDSACAKey == "" {
+		return fmt.Errorf("tls.mldsa_ca_cert and tls.mldsa_ca_key must be set together")
+	}
+	if cfg.TLS.CACert == "" || cfg.TLS.CAKey == "" {
+		return fmt.Errorf("tls.mldsa_ca_cert requires tls.ca_cert and tls.ca_key")
+	}
+	certPEM, err := os.ReadFile(cfg.TLS.MLDSACACert)
+	if err != nil {
+		return fmt.Errorf("reading ML-DSA CA cert: %w", err)
+	}
+	keyPEM, err := os.ReadFile(cfg.TLS.MLDSACAKey)
+	if err != nil {
+		return fmt.Errorf("reading ML-DSA CA key: %w", err)
+	}
+	ca, err := proxy.LoadCA(certPEM, keyPEM)
+	if err != nil {
+		return fmt.Errorf("loading ML-DSA CA: %w", err)
+	}
+	if err := s.proxy.SetMLDSACA(ca); err != nil {
+		return fmt.Errorf("loading ML-DSA CA: %w", err)
+	}
 	return nil
 }
 
