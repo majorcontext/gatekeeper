@@ -168,6 +168,9 @@ func (s *Server) loadCA(cfg *Config) error {
 		if err != nil {
 			return fmt.Errorf("loading CA: %w", err)
 		}
+		if ca.IsMLDSA() {
+			return fmt.Errorf("tls.ca_cert is an ML-DSA CA: set it as tls.mldsa_ca_cert and keep a classic CA in tls.ca_cert, because clients without ML-DSA cannot verify it")
+		}
 		s.proxy.SetCA(ca)
 	}
 	return s.loadMLDSACA(cfg)

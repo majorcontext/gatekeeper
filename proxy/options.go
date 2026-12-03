@@ -47,7 +47,9 @@ func validatePolicy(policy string) (string, error) {
 	return "", fmt.Errorf("network policy %q is not one of \"permissive\" or \"strict\"", policy)
 }
 
-// SetCA sets the CA for TLS interception.
+// SetCA sets the CA for TLS interception. It serves every client that does
+// not get an ML-DSA leaf, so it must be a classic (non-ML-DSA) CA; use
+// SetMLDSACA for an ML-DSA CA.
 func (p *Proxy) SetCA(ca *CA) {
 	p.ca = ca
 }
