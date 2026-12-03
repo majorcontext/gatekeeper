@@ -705,7 +705,7 @@ func (s *PostgresServer) handleConn(conn net.Conn) {
 				name = canon
 			}
 			sniHost = name
-			return s.proxy.ca.GenerateCert(name)
+			return s.proxy.certificateFor(name, hello)
 		},
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), postgresHandshakeTimeout)

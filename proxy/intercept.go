@@ -180,21 +180,21 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 
 	_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 
-	cert, err := p.ca.GenerateCert(host)
-	if err != nil {
-		slog.Debug("failed to generate cert for CONNECT interception",
-			"subsystem", "proxy", "host", host, "error", err)
-		return
-	}
-
 	// Advertise h2 first so it is preferred during ALPN negotiation;
 	// http/1.1 is kept as fallback for non-h2 clients.
 	// Ordering matters: ConfigureServer only appends missing protos, it
 	// does not reorder, so h2-preference must be established here.
 	tlsConfig := &tls.Config{
-		Certificates: []tls.Certificate{*cert},
-		MinVersion:   tls.VersionTLS12,
-		NextProtos:   []string{http2.NextProtoTLS, "http/1.1"},
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			cert, err := p.certificateFor(host, hello)
+			if err != nil {
+				slog.Debug("failed to generate cert for CONNECT interception",
+					"subsystem", "proxy", "host", host, "error", err)
+			}
+			return cert, err
+		},
+		MinVersion: tls.VersionTLS12,
+		NextProtos: []string{http2.NextProtoTLS, "http/1.1"},
 	}
 	tlsClientConn := tls.Server(clientConn, tlsConfig)
 	if err := tlsClientConn.Handshake(); err != nil {

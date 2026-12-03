@@ -60,6 +60,10 @@ When gatekeeper intercepts a CONNECT tunnel for a host, `CA.GenerateCert` create
 
 The CA supports RSA, EC, and Ed25519 private keys via PKCS1, PKCS8, and SEC 1 formats.
 
+### ML-DSA certificates
+
+When an ML-DSA-65 CA is also configured (`tls.mldsa_ca_cert`, `tls.mldsa_ca_key`), gatekeeper chooses the leaf for each handshake. A client that negotiates TLS 1.3 and lists ML-DSA-65 in `signature_algorithms` gets an ML-DSA-65 leaf signed by the ML-DSA CA. All other clients get the ECDSA P-384 leaf from the main CA. The cache holds one leaf per host for each CA. Clients must trust both CA certificates.
+
 ## ALPN negotiation
 
 The client-facing TLS handshake advertises `h2` before `http/1.1` in its ALPN `NextProtos` list, so gatekeeper prefers HTTP/2 with clients that support it and falls back to HTTP/1.1 otherwise. The negotiated protocol determines which transport gatekeeper uses to reach the upstream server: when the client negotiated `h2`, gatekeeper forwards over an `http2.Transport`, since an h2 request cannot be round-tripped through an HTTP/1.1 transport without framing errors; otherwise it forwards over a standard `http.Transport`. This matters for gRPC clients, which require h2 end-to-end — gatekeeper's `http2.Transport` never falls back to HTTP/1.1, so if the upstream only speaks HTTP/1.1, a connection from an h2 client to that upstream fails.

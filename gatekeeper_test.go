@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -4008,4 +4009,61 @@ func TestNewLogsToOptionsLogger(t *testing.T) {
 	if !strings.Contains(got, `msg="gatekeeper listening"`) || !strings.Contains(got, "version=v9.9.9") {
 		t.Errorf("Options.Logger output = %q, want the startup line with version", got)
 	}
+}
+
+func TestLoadMLDSACA_ConfigValidation(t *testing.T) {
+	s := &Server{proxy: proxy.NewProxy()}
+	if err := s.loadMLDSACA(&Config{}); err != nil {
+		t.Fatalf("no ML-DSA CA configured: %v", err)
+	}
+	if err := s.loadMLDSACA(&Config{TLS: TLSConfig{MLDSACACert: "x"}}); err == nil {
+		t.Error("cert without key accepted")
+	}
+	if err := s.loadMLDSACA(&Config{TLS: TLSConfig{MLDSACACert: "x", MLDSACAKey: "y"}}); err == nil {
+		t.Error("ML-DSA CA without classic CA accepted")
+	}
+}
+
+func TestLoadCA_RejectsMLDSAAsPrimaryCA(t *testing.T) {
+	dir := t.TempDir()
+	certPath, keyPath := writeMLDSATestCA(t, dir)
+	s := &Server{proxy: proxy.NewProxy()}
+	err := s.loadCA(&Config{TLS: TLSConfig{CACert: certPath, CAKey: keyPath}})
+	if err == nil || !strings.Contains(err.Error(), "mldsa_ca_cert") {
+		t.Fatalf("ML-DSA CA as tls.ca_cert: err = %v, want a pointer to tls.mldsa_ca_cert", err)
+	}
+}
+
+func writeMLDSATestCA(t *testing.T, dir string) (string, string) {
+	t.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test-mldsa-ca"},
+		NotBefore:             time.Now().Add(-time.Minute),
+		NotAfter:              time.Now().AddDate(1, 0, 0),
+		KeyUsage:              x509.KeyUsageCertSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.PublicKey(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(dir, "ca.crt")
+	keyPath := filepath.Join(dir, "ca.key")
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return certPath, keyPath
 }

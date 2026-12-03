@@ -365,6 +365,7 @@ type Proxy struct {
 	responseTransformers map[string][]ResponseTransformer     // host -> response transformers
 	mu                   sync.RWMutex
 	ca                   *CA                                                   // Optional CA for TLS interception
+	mldsaCA              *CA                                                   // Optional ML-DSA CA for clients that advertise ML-DSA-65
 	logger               func(data RequestLogData)                             // Optional request logger
 	exchangeLog          *exchangeLog                                          // Optional model-exchange log
 	authToken            string                                                // Optional auth token required for proxy access

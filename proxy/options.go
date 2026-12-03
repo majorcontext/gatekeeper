@@ -47,9 +47,23 @@ func validatePolicy(policy string) (string, error) {
 	return "", fmt.Errorf("network policy %q is not one of \"permissive\" or \"strict\"", policy)
 }
 
-// SetCA sets the CA for TLS interception.
+// SetCA sets the CA for TLS interception. It serves every client that does
+// not get an ML-DSA leaf, so it must be a classic (non-ML-DSA) CA; use
+// SetMLDSACA for an ML-DSA CA.
 func (p *Proxy) SetCA(ca *CA) {
 	p.ca = ca
+}
+
+// SetMLDSACA sets an optional ML-DSA CA. A client that negotiates TLS 1.3 and
+// advertises ML-DSA-65 in signature_algorithms receives an ML-DSA-65 leaf
+// from this CA; every other client keeps the leaf from the CA set by SetCA.
+// It returns an error when ca does not use an ML-DSA-65 key.
+func (p *Proxy) SetMLDSACA(ca *CA) error {
+	if ca != nil && !ca.IsMLDSA() {
+		return fmt.Errorf("CA is not an ML-DSA CA")
+	}
+	p.mldsaCA = ca
+	return nil
 }
 
 // SetUpstreamCAs sets a custom CA pool for verifying upstream (origin server)
