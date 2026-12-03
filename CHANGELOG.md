@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.40.2 — 2026-12-03
+
+### Security
+
+- **ECDSA P-384 for minted leaf certificates and the fallback CA** (`proxy/ca.go`) — per-host leaf certificates were RSA-2048 and the CA that gatekeeper generates when none is loaded was RSA-2048. Both now use ECDSA P-384, following the NSA advisory of 2026-12-02 (#125). A loaded CA is unchanged and can still be RSA or EC; an RSA CA signs the P-384 leaves with an RSA signature. Cached leaves stay valid until they expire or the process restarts. A client that accepts only RSA server keys no longer connects; curl, git, Python requests, Node 24, and Go 1.27 were tested. The generated fallback CA key is now written as `EC PRIVATE KEY`. `examples/gen-ca.sh` and the CA setup docs now use P-384.
+
 ## v0.40.1 — 2026-11-16
 
 ### Security
