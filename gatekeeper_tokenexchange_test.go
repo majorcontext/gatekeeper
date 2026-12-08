@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/proxy"
 )
 
 func TestNewTokenExchangeResolver(t *testing.T) {

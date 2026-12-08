@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/credentialsource"
 )
 
 func TestResolveSourceEnv(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/proxy"
 )
 
 type blockingSource struct {

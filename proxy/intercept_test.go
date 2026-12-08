@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	keeplib "github.com/majorcontext/keep"
+	keeplib "go.majorcontext.com/keep"
 )
 
 // captureLog installs a logger that records logged requests and returns a

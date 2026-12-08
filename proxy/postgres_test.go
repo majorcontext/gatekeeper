@@ -17,7 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
-	"github.com/majorcontext/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/credentialsource"
 )
 
 // Compile-time check that the Neon resolver satisfies the proxy-side interface.

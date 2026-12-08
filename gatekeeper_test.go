@@ -31,8 +31,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/proxy"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pires/go-proxyproto"

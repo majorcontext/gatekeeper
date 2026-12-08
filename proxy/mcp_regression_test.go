@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	keeplib "github.com/majorcontext/keep"
+	keeplib "go.majorcontext.com/keep"
 )
 
 // TestMCPRelay_NilCredentialStore tests that handleMCPRelay fails gracefully

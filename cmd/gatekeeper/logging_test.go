@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/majorcontext/gatekeeper"
+	"go.majorcontext.com/gatekeeper"
 )
 
 // ── multiHandler (slog fan-out) ───────────────────────────────────────────────

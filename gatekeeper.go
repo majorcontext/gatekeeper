@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/proxy"
 )
 
 // defaultProxyHost is the default bind address when none is configured.

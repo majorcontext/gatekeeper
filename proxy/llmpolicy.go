@@ -11,10 +11,10 @@ import (
 	"net/http"
 	"strings"
 
-	keeplib "github.com/majorcontext/keep"
-	"github.com/majorcontext/keep/llm"
-	"github.com/majorcontext/keep/llm/anthropic"
-	"github.com/majorcontext/keep/sse"
+	keeplib "go.majorcontext.com/keep"
+	"go.majorcontext.com/keep/llm"
+	"go.majorcontext.com/keep/llm/anthropic"
+	"go.majorcontext.com/keep/sse"
 )
 
 // maxLLMResponseSize is the maximum response body size (10MB) the proxy will

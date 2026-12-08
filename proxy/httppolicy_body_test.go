@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	keeplib "github.com/majorcontext/keep"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	keeplib "go.majorcontext.com/keep"
 )
 
 // httpBodyRules references params.body, so RequiresBody("http") is true.

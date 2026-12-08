@@ -47,6 +47,6 @@ The client must trust the proxy's CA certificate. Generate one with the included
 
 ## Relationship to Moat
 
-Gatekeeper is a general-purpose proxy with no knowledge of Moat. It was extracted from Moat's internal proxy package into a standalone Go module (`github.com/majorcontext/gatekeeper`).
+Gatekeeper is a general-purpose proxy with no knowledge of Moat. It was extracted from Moat's internal proxy package into a standalone Go module (`go.majorcontext.com/gatekeeper`).
 
 Moat imports Gatekeeper as a library dependency and adds a daemon layer on top: per-run registration, token-scoped credential contexts, and Unix socket management. Gatekeeper handles the proxy mechanics. Moat handles the multi-tenant orchestration.

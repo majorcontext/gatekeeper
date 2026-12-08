@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	keeplib "github.com/majorcontext/keep"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	keeplib "go.majorcontext.com/keep"
 )
 
 func TestEvaluateLLMResponse_AllowsReadTool(t *testing.T) {

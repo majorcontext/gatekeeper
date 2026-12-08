@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/majorcontext/gatekeeper"
+	"go.majorcontext.com/gatekeeper"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 )

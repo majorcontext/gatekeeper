@@ -27,7 +27,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/proxy"
 )
 
 // credStore looks up MCP grant credentials by name.

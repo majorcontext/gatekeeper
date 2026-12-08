@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	keeplib "github.com/majorcontext/keep"
+	keeplib "go.majorcontext.com/keep"
 )
 
 func TestBlockedResponses_AllKindsCarryBothHeaders(t *testing.T) {

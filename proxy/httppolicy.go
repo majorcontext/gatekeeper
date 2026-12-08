@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	keeplib "github.com/majorcontext/keep"
+	keeplib "go.majorcontext.com/keep"
 )
 
 // isTextContentType returns true for text-based content types that should be captured.

@@ -15,7 +15,7 @@ Import gatekeeper as a Go module to embed the proxy in a custom application. Thi
 ## Install
 
 ```bash
-go get github.com/majorcontext/gatekeeper/proxy
+go get go.majorcontext.com/gatekeeper/proxy
 ```
 
 ## Basic setup
@@ -30,7 +30,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/proxy"
 )
 
 func main() {
@@ -172,7 +172,7 @@ runCtx := &proxy.RunContextData{
 
 ## How Moat uses Gatekeeper
 
-Moat imports `github.com/majorcontext/gatekeeper/proxy` and layers a daemon on top:
+Moat imports `go.majorcontext.com/gatekeeper/proxy` and layers a daemon on top:
 
 1. A management API (Unix socket) accepts run registrations with per-run credentials and policies.
 2. Each registration generates a unique proxy auth token.
