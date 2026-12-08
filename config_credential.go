@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/proxy"
 )
 
 // resolveSource creates a CredentialSource from a SourceConfig.

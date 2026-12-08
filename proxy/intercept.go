@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	keeplib "github.com/majorcontext/keep"
+	keeplib "go.majorcontext.com/keep"
 	"golang.org/x/net/http2"
 )
 

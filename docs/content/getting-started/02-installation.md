@@ -13,7 +13,7 @@ keywords: ["gatekeeper", "installation", "go install", "docker"]
 ## go install
 
 ```bash
-go install github.com/majorcontext/gatekeeper/cmd/gatekeeper@latest
+go install go.majorcontext.com/gatekeeper/cmd/gatekeeper@latest
 ```
 
 This places the `gatekeeper` binary in `$GOPATH/bin`.

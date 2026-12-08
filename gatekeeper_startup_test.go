@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/credentialsource"
 )
 
 // flakySource fails its first failures fetches, as the GKE metadata server

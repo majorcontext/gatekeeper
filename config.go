@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/proxy"
 	"gopkg.in/yaml.v3"
 )
 

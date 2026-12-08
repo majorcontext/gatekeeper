@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/credentialsource"
+	"go.majorcontext.com/gatekeeper/credentialsource"
 )
 
 type countingSource struct{ fetches *atomic.Int32 }

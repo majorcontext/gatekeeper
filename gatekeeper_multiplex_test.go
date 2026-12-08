@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majorcontext/gatekeeper/proxy"
+	"go.majorcontext.com/gatekeeper/proxy"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 )

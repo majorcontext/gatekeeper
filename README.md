@@ -3,7 +3,7 @@
 A credential-injecting, TLS-intercepting proxy that transparently injects authentication headers into HTTPS traffic based on hostname matching, so clients never see raw credentials.
 
 [![CI](https://github.com/majorcontext/gatekeeper/actions/workflows/ci.yml/badge.svg)](https://github.com/majorcontext/gatekeeper/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/majorcontext/gatekeeper.svg)](https://pkg.go.dev/github.com/majorcontext/gatekeeper)
+[![Go Reference](https://pkg.go.dev/badge/go.majorcontext.com/gatekeeper.svg)](https://pkg.go.dev/go.majorcontext.com/gatekeeper)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Full documentation: [docs/README.md](docs/README.md).
@@ -23,7 +23,7 @@ Gatekeeper also runs an optional [Postgres data plane](#postgres-data-plane) —
 ## Installation
 
 ```bash
-go install github.com/majorcontext/gatekeeper/cmd/gatekeeper@latest
+go install go.majorcontext.com/gatekeeper/cmd/gatekeeper@latest
 ```
 
 **Requires:** Go 1.27.4+
@@ -251,7 +251,7 @@ Gatekeeper is a Go module. Import the proxy engine directly for custom integrati
 
 ```go
 import (
-    "github.com/majorcontext/gatekeeper/proxy"
+    "go.majorcontext.com/gatekeeper/proxy"
 )
 
 ca, _ := proxy.LoadCA(certPEM, keyPEM)

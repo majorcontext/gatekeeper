@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/majorcontext/gatekeeper"
+	"go.majorcontext.com/gatekeeper"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"

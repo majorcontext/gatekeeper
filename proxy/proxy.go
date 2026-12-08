@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	keeplib "github.com/majorcontext/keep"
 	"go.jetify.com/typeid"
+	keeplib "go.majorcontext.com/keep"
 )
 
 // contextKey is the type for request-scoped context values.

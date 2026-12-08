@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	keeplib "github.com/majorcontext/keep"
+	keeplib "go.majorcontext.com/keep"
 )
 
 // findCredByGrant searches all credentials for one matching the given grant
