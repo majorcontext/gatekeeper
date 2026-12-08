@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.42.0 — 2026-12-08
+
+### Changed
+
+- **Module path is `go.majorcontext.com/gatekeeper`** (`go.mod`) — replace `github.com/majorcontext/gatekeeper` with `go.majorcontext.com/gatekeeper` in imports and `go.mod`, and install with `go install go.majorcontext.com/gatekeeper/cmd/gatekeeper@latest`. The keep dependency moves to `go.majorcontext.com/keep` v0.8.0. Versions under the old path end at v0.41.0. The container image name is unchanged (#129).
+
 ## v0.41.0 — 2026-12-03
 
 ### Added
