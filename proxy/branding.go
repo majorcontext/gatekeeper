@@ -94,6 +94,7 @@ func (p *Proxy) networkHint() string {
 func setBlocked(h http.Header, reason string) {
 	h.Set("X-Gatekeeper-Blocked", reason)
 	h.Set("X-Moat-Blocked", reason)
+	h.Set("X-Content-Type-Options", "nosniff")
 }
 
 func (p *Proxy) writeMCPBlocked(w http.ResponseWriter, msg string) {
