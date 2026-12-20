@@ -115,3 +115,17 @@ func TestNewCA_SubjectNeutralByDefaultAndOverridable(t *testing.T) {
 		t.Errorf("leaf Organization = %v, want [Moat]", got)
 	}
 }
+
+func TestBlockedResponse_ReflectedHostIsNotSniffable(t *testing.T) {
+	p := NewProxy()
+	p.SetNetworkPolicy("strict", nil, nil)
+	req := httptest.NewRequest("GET", "http://blocked.example/", nil)
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, req)
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want nosniff; status %d body %q", got, rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Errorf("Content-Type = %q, want text/plain", ct)
+	}
+}

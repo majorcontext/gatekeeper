@@ -126,18 +126,15 @@ func (p *Proxy) injectMCPCredentialsWithContext(ctxReq, targetReq *http.Request)
 	expectedStub := stubPrefix + matchedServer.Auth.Grant
 	if headerValue != expectedStub {
 		// Not a stub - could be a real credential or different value
-		// Log debug if it looks like a stub but doesn't match
 		if strings.HasPrefix(headerValue, stubPrefix) {
 			slog.Debug("MCP request has stub-like header value that doesn't match expected grant",
 				"server", matchedServer.Name,
 				"header", matchedServer.Auth.Header,
-				"expected", expectedStub,
-				"got", headerValue[:min(20, len(headerValue))]+"...")
+				"expected", expectedStub)
 		} else {
 			slog.Debug("MCP header has non-stub value",
 				"server", matchedServer.Name,
-				"header", matchedServer.Auth.Header,
-				"value", headerValue[:min(20, len(headerValue))]+"...")
+				"header", matchedServer.Auth.Header)
 		}
 		return
 	}
