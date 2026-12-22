@@ -153,6 +153,15 @@ Always work test-first. Write the test, run it and confirm it fails, then write 
   - Scope is optional but encouraged (e.g., `feat(proxy): add header injection`)
 - Do not include `Co-Authored-By` lines for AI agents in commit messages
 
+## Releases
+
+1. Merge a pull request that adds the `CHANGELOG.md` entry for the version to `main`.
+2. Run the **Release** workflow on `main`: `gh workflow run release.yml --ref main -f version=vX.Y.Z`.
+
+The workflow accepts `vMAJOR.MINOR.PATCH` only, creates the tag on the `main` commit it runs from, and publishes the container image. Do not push `v*` tags by hand; a pushed tag does not start a release.
+
+If a release fails after the tag exists, re-run the failed workflow run. A re-run uses the same commit, so it continues with the existing tag. A new run fails once `main` has moved past the tagged commit.
+
 ## Architecture Review
 
 Judge every change against the architecture as a whole, not the diff alone. Apply the installed `.agents/skills/architecture-review/SKILL.md`, then `.github/skills/gatekeeper-architecture-review/SKILL.md`.
