@@ -419,6 +419,30 @@ func TestProxyRefusesMetadataAddressesWithoutHostGateway(t *testing.T) {
 				t.Errorf("logged Denied = %v, Err = %v, StatusCode = %d; want a 403 denial with no error", d.Denied, d.Err, d.StatusCode)
 			}
 		})
+		t.Run("connect/"+addr, func(t *testing.T) {
+			conn, err := net.Dial("tcp", mustParseURL(proxySrv.URL).Host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", addr, addr)
+			resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusForbidden {
+				t.Errorf("status = %d, want 403", resp.StatusCode)
+			}
+			select {
+			case d := <-logged:
+				if !d.Denied || d.Err != nil || d.StatusCode != http.StatusForbidden || d.RequestType != "connect" {
+					t.Errorf("logged Denied = %v, Err = %v, StatusCode = %d, RequestType = %q; want a 403 connect denial with no error", d.Denied, d.Err, d.StatusCode, d.RequestType)
+				}
+			case <-time.After(2 * time.Second):
+				t.Error("the refused CONNECT wrote no request log")
+			}
+		})
 		t.Run("dial/"+addr, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
