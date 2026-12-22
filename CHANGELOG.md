@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.43.1 — 2026-12-22
+
+### Fixed
+
+- **The proxy accepts an authentication scheme in any letter case** (`proxy/auth.go`, `proxy/gateway.go`) — a client that sent `Proxy-Authorization: basic …` got a `407` with a correct password, because the scheme match was case-sensitive. PySocks sends the lowercase form, so the BigQuery command line tool could not use the proxy. `Basic` and `Bearer` now match in any case, as RFC 9110 requires.
+
 ## v0.43.0 — 2026-12-22
 
 ### Added

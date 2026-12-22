@@ -220,12 +220,11 @@ func (p *Proxy) handleDirectMCPRelay(w http.ResponseWriter, r *http.Request) {
 // where token is the run's proxy auth token. We extract it to resolve run context,
 // then dispatch to the per-run AWS handler.
 func (p *Proxy) handleDirectAWSCredentials(w http.ResponseWriter, r *http.Request) {
-	auth := r.Header.Get("Authorization")
-	if !strings.HasPrefix(auth, "Bearer ") {
+	token, ok := cutAuthScheme(r.Header.Get("Authorization"), "Bearer")
+	if !ok {
 		http.Error(w, "Authorization required", http.StatusUnauthorized)
 		return
 	}
-	token := auth[7:]
 
 	rc, found := p.contextResolver(token)
 	if !found {

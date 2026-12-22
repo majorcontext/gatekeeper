@@ -22,11 +22,11 @@ func basicProxyAuth(r *http.Request) (user, pass string, ok bool) {
 	if r == nil {
 		return "", "", false
 	}
-	auth := r.Header.Get("Proxy-Authorization")
-	if !strings.HasPrefix(auth, "Basic ") {
+	encoded, ok := cutAuthScheme(r.Header.Get("Proxy-Authorization"), "Basic")
+	if !ok {
 		return "", "", false
 	}
-	decoded, err := base64.StdEncoding.DecodeString(auth[6:])
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", "", false
 	}
@@ -37,11 +37,21 @@ func basicProxyAuth(r *http.Request) (user, pass string, ok bool) {
 	return user, pass, true
 }
 
+// cutAuthScheme returns the credentials of an authorization header value that
+// uses scheme. The scheme name is case-insensitive (RFC 9110, section 11.1).
+func cutAuthScheme(value, scheme string) (credentials string, ok bool) {
+	got, credentials, ok := strings.Cut(value, " ")
+	if !ok || !strings.EqualFold(got, scheme) {
+		return "", false
+	}
+	return credentials, true
+}
+
 // proxyToken returns the token of a Bearer header or the password of a
 // Basic header.
 func proxyToken(r *http.Request) (string, bool) {
-	if auth := r.Header.Get("Proxy-Authorization"); strings.HasPrefix(auth, "Bearer ") {
-		return auth[7:], true
+	if token, ok := cutAuthScheme(r.Header.Get("Proxy-Authorization"), "Bearer"); ok {
+		return token, true
 	}
 	_, pass, ok := ProxyAuth(r)
 	return pass, ok
