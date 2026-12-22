@@ -890,7 +890,35 @@ func (s *PostgresServer) serveAuthenticated(ctx context.Context, clientConn net.
 		return
 	}
 
-	up, grants, err := s.connectWithRetry(ctx, resolver, sniHost, user, database, startupParams)
+	up, grants, observed, err := s.connectWithRetry(ctx, resolver, sniHost, user, database, startupParams)
+	logRolePolicy := func(violation *roleError, nonBlocking bool) {
+		if s.proxy.policyLogger != nil {
+			s.proxy.policyLogger(PolicyLogData{
+				RunID:       logEntry.RunID,
+				Scope:       "postgres_role",
+				Operation:   "postgres.connect",
+				Rule:        violation.branch,
+				Message:     violation.Error(),
+				NonBlocking: nonBlocking,
+			})
+		}
+	}
+	if observed != nil {
+		logEntry.WouldDenyReason = observed.Error()
+		logRolePolicy(observed, true)
+	}
+	if violation := asRoleError(err); violation != nil {
+		// An unknown branch is a failed Neon lookup, so it keeps the status of
+		// an upstream failure.
+		statusCode := 403
+		if violation.branch == "" {
+			statusCode = 502
+			slog.Debug("postgres branch lookup failed", "subsystem", "proxy", "stage", "resolve", "host", sniHost, "user", user, "error", err)
+		}
+		logRolePolicy(violation, false)
+		deny(statusCode, "28000", violation.clientMessage(), violation.Error())
+		return
+	}
 	if err != nil {
 		// Never include the underlying error in the client-facing message: it
 		// could echo the upstream server's identifiers. The full error —
@@ -956,19 +984,22 @@ func (s *PostgresServer) serveAuthenticated(ctx context.Context, clientConn net.
 // connectWithRetry resolves the upstream password and connects to the upstream
 // Postgres server, retrying exactly once on an upstream authentication failure
 // after invalidating the (presumably stale) cached password. It returns the
-// authenticated upstream connection and the grant names for audit logging.
-func (s *PostgresServer) connectWithRetry(ctx context.Context, resolver PostgresCredentialResolver, host, user, database string, startupParams map[string]string) (*upstreamConn, []string, error) {
+// authenticated upstream connection, the grant names for audit logging, and any
+// violation of a log-only role rule.
+func (s *PostgresServer) connectWithRetry(ctx context.Context, resolver PostgresCredentialResolver, host, user, database string, startupParams map[string]string) (up *upstreamConn, grants []string, observed *roleError, err error) {
 	dialAddr := net.JoinHostPort(host, "5432")
 	if s.dialUpstream != nil {
 		addr, err := s.dialUpstream(ctx, host)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		dialAddr = addr
 	}
 
 	connect := func() (*upstreamConn, error) {
-		password, err := resolver.ResolvePassword(ctx, host, user, database)
+		var password string
+		var err error
+		password, observed, err = resolvePostgresPassword(ctx, resolver, host, user, database, startupParams)
 		if err != nil {
 			// Wrap both the errResolvePassword sentinel (so the connect path can
 			// classify this as stage=resolve via errors.Is, and so it is never
@@ -985,24 +1016,24 @@ func (s *PostgresServer) connectWithRetry(ctx context.Context, resolver Postgres
 			startupParameters: startupParams,
 		})
 	}
-	grants := []string{"postgres:" + host}
+	grants = []string{"postgres:" + host}
 
-	up, err := connect()
+	up, err = connect()
 	if err == nil {
-		return up, grants, nil
+		return up, grants, observed, nil
 	}
 	// Retry exactly once, and only when the upstream rejected the credential:
 	// the cached password may be stale (Neon rotates on branch reset), so drop
 	// it and resolve again. Any other failure is returned as-is.
 	if !errors.Is(err, errUpstreamAuthFailed) {
-		return nil, nil, err
+		return nil, nil, observed, err
 	}
 	resolver.InvalidatePassword(host, user, database)
 	up, err = connect()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, observed, err
 	}
-	return up, grants, nil
+	return up, grants, observed, nil
 }
 
 // relayPostgres pumps pgproto3 messages in both directions between the client

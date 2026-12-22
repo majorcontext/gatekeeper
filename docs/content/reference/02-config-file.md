@@ -541,6 +541,33 @@ credentials:
 | `resolver` | `string` | Yes | `neon` (the source supplies a Neon API key; per-branch passwords are minted from the Neon API) or `static` (the source supplies a fixed password; works with any Postgres server, not just Neon). |
 | `project` | `string` | No | Neon project ID. Required for project-scoped Neon API keys, which cannot list projects; omit it for account-scoped keys. When set, gatekeeper resolves only endpoints that belong to this project. |
 | `project_env` | `string` | No | Name of an environment variable holding the Neon project ID, read once at startup. Mutually exclusive with `project`. When the variable is empty or unset, gatekeeper registers no resolver for the host and the data plane answers `08004` "no credentials configured for this host". It never falls back to listing every project. |
+| `branch_roles` | `list` | No | Limits the roles that clients may use, by Neon branch. Requires `resolver: neon`. See below. |
+
+#### credentials[].postgres.branch_roles
+
+```yaml
+credentials:
+  - host: "*.neon.tech"
+    postgres:
+      resolver: neon
+      branch_roles:
+        - branch: br-cool-darkness-123456
+          roles: [app_readonly]
+        - branch: br-quiet-meadow-654321
+          roles: [app_readonly, app_migrate]
+          log_only: true
+    source:
+      type: env
+      var: NEON_API_KEY
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `branch` | `string` | Yes | Neon branch ID (`br-...`), not the branch name. |
+| `roles` | `list` | Yes | Allowed roles. Names match exactly, including case. |
+| `log_only` | `bool` | No | `true` lets a role that is not listed connect, and records `would_deny_reason` in the request log. Default `false`: the connection is refused. |
+
+A branch without a rule has no limit. Gatekeeper refuses to start on a branch that is not a branch ID, an empty role list, an empty role name, or two rules for one branch. The rules apply only to hosts that this credential serves. See [Limiting roles by branch](../concepts/08-postgres-data-plane.md#limiting-roles-by-branch).
 
 See [Postgres Data Plane](../concepts/08-postgres-data-plane.md) for how resolution works.
 

@@ -49,6 +49,7 @@ proxy/              Core TLS-intercepting proxy engine
   relay.go           HTTP relay for non-CONNECT requests
   stream.go          Chunked, per-write-flushed response streaming (SSE and other incremental bodies)
   postgres.go        Postgres data-plane listener (TLS termination, run-token auth, SCRAM upstream, message relay)
+  postgres_roles.go  Per-branch role rules for the Postgres plane (validation, check before password lookup)
   proxyproto.go      Shared PROXY protocol v1/v2 listener wrapping (fail-open, malformed-header logging) for both listeners
   demux.go           Single-port HTTP+Postgres demultiplexer: classifies connections by first bytes when proxy.port == postgres.port
   otel.go            OpenTelemetry handler wrapper, metrics instruments, span helpers

@@ -136,6 +136,7 @@ type RequestLogData struct {
 	InjectionOptOut         bool            // True if the client turned credential injection off
 	Denied                  bool            // True if request was denied by network/keep policy
 	DenyReason              string          // Why the request was denied (e.g., "network_policy", "keep_policy")
+	WouldDenyReason         string          // Why a log-only Postgres role rule would have denied the connection
 	RunID                   string          // Run ID from per-run context (daemon mode)
 	UserID                  string          // User ID from proxy auth username. For postgres connections this carries the Postgres role, not the proxy auth user.
 	Ctx                     context.Context // Request context (for OTel span extraction, may be nil)
@@ -263,6 +264,9 @@ type PostgresCredentialConfig struct {
 	Resolver   string `yaml:"resolver"`
 	Project    string `yaml:"project,omitempty"`
 	ProjectEnv string `yaml:"project_env,omitempty"`
+	// BranchRoles limits the roles that clients may use, by Neon branch. It
+	// requires the neon resolver.
+	BranchRoles []PostgresBranchRoles `yaml:"branch_roles,omitempty"`
 }
 
 // ExtraHeader holds an additional header to inject for a host.

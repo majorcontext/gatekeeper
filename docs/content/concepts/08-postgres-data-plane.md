@@ -48,6 +48,31 @@ A credential with a `postgres` block selects how the upstream password is resolv
 
 The API key is itself a credential source, so it can come from an environment variable, AWS Secrets Manager, or GCP Secret Manager. See [Credential Sources](./03-credential-sources.md).
 
+## Limiting roles by branch
+
+The Neon API returns the password of any role in a project, so by default a client can connect as any role on any endpoint that the network policy allows. [`branch_roles`](../reference/02-config-file.md#credentialspostgresbranch_roles) on a `neon` credential lists the roles that clients may use on a branch:
+
+```yaml
+credentials:
+  - host: "*.neon.tech"
+    postgres:
+      resolver: neon
+      branch_roles:
+        - branch: br-cool-darkness-123456
+          roles: [app_readonly]
+    source:
+      type: env
+      var: NEON_API_KEY
+```
+
+Gatekeeper finds the branch of the endpoint and checks the role before it looks up a password. A refused client gets SQLSTATE `28000` with `role "app_owner" is not allowed for this branch`, and the request log records `denied=true` with the role and branch. The pooled and direct host names of one endpoint give the same answer. A branch without a rule has no limit.
+
+- **Log only.** With `log_only: true` the connection proceeds, and the request log records `would_deny_reason`. Use it to find the roles in use before you enforce a rule.
+- **Unknown branch.** If the Neon API cannot name the branch of the endpoint, the connection is refused with `28000` while any rule of the credential enforces, because the endpoint could be on a limited branch. The request log has status `502`, since the lookup failed upstream.
+- **Moved endpoints.** The branch of an endpoint is cached for up to 5 minutes. If Neon moves an endpoint to another branch, the rules of the old branch can apply until the entry expires or the upstream rejects a password.
+- **Startup parameters.** The `role` and `session_authorization` startup parameters switch the role as the session starts, so their values must also be in the list.
+- **`SET ROLE`.** The rule covers the start of the connection only. The relay does not read SQL, so a later `SET ROLE` is governed by the grants of the connected role. Do not allow a role that is a member of a role you want to keep out.
+
 ## Using a non-Neon Postgres server
 
 Only the dynamic, per-branch password minting described above is specific to Neon. Any Postgres server reachable over TLS works with the data plane through `resolver: static`: the credential source supplies one fixed password — from an environment variable, a static value, AWS Secrets Manager, GCP Secret Manager, or any other [credential source](./03-credential-sources.md) — and gatekeeper presents it to the upstream server the same way it presents a Neon-minted password. This covers Amazon RDS, Google Cloud SQL, Supabase, and self-hosted Postgres, in addition to local testing.

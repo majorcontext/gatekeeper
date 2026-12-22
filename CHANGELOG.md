@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.44.0 — 2026-12-22
+
+### Added
+
+- **Limit the database roles that clients may use on a Neon branch** (`proxy/postgres_roles.go`, `credentialsource/neon.go`, `config.go`) — `branch_roles` on a `neon` Postgres credential lists the allowed roles of a branch. Gatekeeper refuses any other role with SQLSTATE `28000` before it looks up a password. Before, a client could connect as any role in the project. A rule with `log_only: true` lets the connection proceed and records `would_deny_reason` in the request log. While any rule enforces, a connection is refused if the branch of its endpoint cannot be determined. Without `branch_roles` nothing changes. New API: `proxy.PostgresBranchRoles`, `proxy.ValidatePostgresBranchRoles`, `proxy.PostgresBranchResolver`, `proxy.NewRoleLimitedPostgresResolver`, `credentialsource.NeonResolver.ResolvePasswordOnBranch`, `RequestLogData.WouldDenyReason`.
+
 ## v0.43.1 — 2026-12-22
 
 ### Fixed

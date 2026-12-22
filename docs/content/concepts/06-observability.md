@@ -60,6 +60,7 @@ Gatekeeper emits one wide structured log entry per request at completion. Each l
 | `grants` | Comma-separated list of grant names used |
 | `denied` | Whether the request was denied by policy |
 | `deny_reason` | Denial reason (e.g., `Host not in allow list: example.com`) |
+| `would_deny_reason` | Postgres connections only: why a `log_only` [branch role rule](./08-postgres-data-plane.md#limiting-roles-by-branch) would have refused the connection. |
 | `request_size` | Content-Length of the request body, when known. Omitted (not zero) when unknown — always omitted for postgres connections, which report size in `request_messages` instead. |
 | `response_size` | Bytes delivered to the client (streaming paths) or response Content-Length, when known. Omitted when unknown — always omitted for postgres connections. |
 | `request_messages` | Postgres protocol messages relayed client→upstream. Present only for postgres connections. |

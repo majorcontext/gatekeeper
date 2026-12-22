@@ -67,6 +67,9 @@ network:
     project owns an endpoint.
   - A **project-scoped** key (least privilege) cannot list projects — set
     `postgres.project` to the project ID so Gatekeeper queries it directly.
+  - `postgres.branch_roles` limits the roles that clients may use on a branch:
+    a list of `branch` (branch ID, `br-...`), `roles`, and optional
+    `log_only: true` to record violations without refusing them.
 - **`static`** — the `source` supplies a fixed password directly. For non-Neon
   Postgres or testing:
 

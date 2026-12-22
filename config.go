@@ -178,6 +178,14 @@ func (c *Config) validate() error {
 				return fmt.Errorf("credentials: %w", err)
 			}
 		}
+		if pg := cred.Postgres; pg != nil && len(pg.BranchRoles) > 0 {
+			if !strings.EqualFold(pg.Resolver, "neon") {
+				return fmt.Errorf("postgres credential for %s: branch_roles requires resolver \"neon\"", cred.Host)
+			}
+			if err := proxy.ValidatePostgresBranchRoles(pg.BranchRoles); err != nil {
+				return fmt.Errorf("postgres credential for %s: %w", cred.Host, err)
+			}
+		}
 	}
 	if err := c.validateCredentialMatches(); err != nil {
 		return err
