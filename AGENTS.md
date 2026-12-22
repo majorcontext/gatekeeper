@@ -27,6 +27,7 @@ proxy/              Core TLS-intercepting proxy engine
   proxy.go            Proxy type, NewProxy, run-context and callback types, log data types
   options.go          Set*/Add* configuration API (credentials, network policy, CA, loggers)
   inject.go           Credential lookup, per-request resolution, bundles, header injection
+  injection_opt_out.go  Client opt-out from credential injection (";inject=off" proxy username suffix)
   serve.go            ServeHTTP entry point and plain-HTTP request handling
   auth.go             ProxyAuth (Basic Proxy-Authorization parsing), network policy checks, deny responses
   connect.go          CONNECT handling, tunnels, interception context keys

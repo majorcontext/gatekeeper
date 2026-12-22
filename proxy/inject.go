@@ -174,6 +174,9 @@ func appendHeaderTokens(headers http.Header, name, configured string) {
 }
 
 func (p *Proxy) legacyCredentialPolicy(r *http.Request, host string, injectedHeaders map[string]bool) CredentialHeader {
+	if injectionOptedOut(r) {
+		return CredentialHeader{}
+	}
 	policy := CredentialHeader{RemoveHeaders: p.getRemoveHeadersForRequest(r, host)}
 	extraHeaders := p.getExtraHeadersForRequest(r, host)
 	if len(extraHeaders) == 0 {
@@ -487,6 +490,9 @@ func getRunContext(r *http.Request) *RunContextData {
 // header and whose credentials do not answer that header has the header
 // removed, so the selecting placeholder never reaches upstream.
 func (p *Proxy) getCredentialsForRequest(ctxReq, innerReq *http.Request, host, path string) (resolvedCredentials, error) {
+	if injectionOptedOut(ctxReq) {
+		return resolvedCredentials{}, nil
+	}
 	resolved, err := p.resolveCredentialsForRequest(ctxReq, innerReq, host, path)
 	if err != nil {
 		return resolved, err
@@ -783,6 +789,9 @@ func answersHeader(creds []CredentialHeader, name string) bool {
 // scope and injectCredentialBundles matches the request against it, so there is
 // nothing to look up here.
 func (p *Proxy) getCredentialBundlesForRequest(ctxReq *http.Request) []credentialBundle {
+	if injectionOptedOut(ctxReq) {
+		return nil
+	}
 	if rc := getRunContext(ctxReq); rc != nil {
 		bundles := append([]credentialBundle(nil), rc.credentialBundles...)
 		return append(bundles, rc.CredentialBundles...)
@@ -915,6 +924,9 @@ func (p *Proxy) getRemoveHeadersForRequest(r *http.Request, host string) []strin
 // getTokenSubstitutionForRequest returns the token substitution for a host,
 // checking RunContextData first, then falling back to the proxy's own map.
 func (p *Proxy) getTokenSubstitutionForRequest(r *http.Request, host string) *TokenSubstitution {
+	if injectionOptedOut(r) {
+		return nil
+	}
 	if rc := getRunContext(r); rc != nil {
 		sub, _ := lookupHostKeyed(rc.TokenSubstitutions, host, presenceUsable)
 		return sub

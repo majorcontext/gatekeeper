@@ -63,6 +63,9 @@ func (s *Server) installRequestLogger() {
 				attrs = append(attrs, slog.String("grants", strings.Join(sortedGrants, ",")))
 			}
 		}
+		if data.InjectionOptOut {
+			attrs = append(attrs, slog.Bool("injection_opt_out", true))
+		}
 		if data.Denied {
 			attrs = append(attrs, slog.Bool("denied", true))
 			attrs = append(attrs, slog.String("deny_reason", data.DenyReason))
@@ -158,6 +161,9 @@ func (s *Server) installRequestLogger() {
 					sortedGrants := slices.Clone(data.Grants)
 					slices.Sort(sortedGrants)
 					spanAttrs = append(spanAttrs, attribute.StringSlice("grants", sortedGrants))
+				}
+				if data.InjectionOptOut {
+					spanAttrs = append(spanAttrs, attribute.Bool("injection_opt_out", true))
 				}
 				if data.Denied {
 					spanAttrs = append(spanAttrs, attribute.Bool("denied", true))

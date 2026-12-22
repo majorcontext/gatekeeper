@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.43.0 — 2026-12-22
+
+### Added
+
+- **A client can turn off credential injection for its own credentials** (`proxy/injection_opt_out.go`, `config.go`) — `proxy.allow_injection_opt_out: true` lets a client end its proxy username with `;inject=off`. Gatekeeper then forwards the client's own headers and injects nothing, while network policy, Keep policy, and request logs still apply. Before, a client whose credential had more access than the configured one had to bypass the proxy. The default is `false`, and a request with the suffix then answers `403` with `X-Gatekeeper-Blocked: injection-opt-out`. New API: `Proxy.SetAllowInjectionOptOut`, `RequestLogData.InjectionOptOut`.
+
 ## v0.42.2 — 2026-12-22
 
 ### Changed
