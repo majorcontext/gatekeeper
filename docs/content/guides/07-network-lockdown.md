@@ -24,7 +24,7 @@ network:
 
 All CONNECT and HTTP requests pass through. Credentials are injected only for matching hosts; all other traffic is forwarded without modification.
 
-Gatekeeper refuses to connect a client to a link-local address or to a cloud metadata server in every mode, and answers `502`. The metadata server would otherwise return the cloud identity of gatekeeper to the client. Credential sources that read the metadata server themselves are not affected.
+Gatekeeper refuses to connect a client to a link-local address or to a cloud metadata server in every mode. It answers `403` with the header `X-Gatekeeper-Blocked: restricted-address`. The metadata server would otherwise return the cloud identity of gatekeeper to the client. Credential sources that read the metadata server themselves are not affected.
 
 ## Strict mode
 

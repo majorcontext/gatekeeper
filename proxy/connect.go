@@ -80,7 +80,7 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 			"subsystem", "proxy", "host", host)
 	}
 
-	p.handleConnectTunnel(w, r)
+	p.handleConnectTunnel(w, r, host, start)
 }
 
 // connectTunnelDialTimeout bounds how long the proxy waits to connect to the
@@ -89,7 +89,7 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 // would otherwise cause the container to stall indefinitely.
 const connectTunnelDialTimeout = 10 * time.Second
 
-func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request) {
+func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host string, start time.Time) {
 	// Rewrite synthetic host-gateway hostname to actual IP for dialing.
 	dialAddr := r.Host
 	if rc := getRunContext(r); rc != nil && rc.HostGatewayIP != "" {
@@ -102,7 +102,23 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	targetConn, err := dialContext(dialCtx, "tcp", dialAddr)
 	if err != nil {
-		http.Error(w, p.errorPrefix()+": dial upstream failed", http.StatusBadGateway)
+		if !p.refusesRestrictedDial(w, r, "http.connect", err) {
+			http.Error(w, p.errorPrefix()+": dial upstream failed", http.StatusBadGateway)
+			return
+		}
+		p.logRequest(r, RequestLogData{
+			Method:       r.Method,
+			URL:          r.Host,
+			Host:         host,
+			RequestType:  "connect",
+			StatusCode:   http.StatusForbidden,
+			Duration:     time.Since(start),
+			RequestSize:  -1,
+			ResponseSize: -1,
+			ClientAddr:   r.RemoteAddr,
+			Denied:       true,
+			DenyReason:   err.Error(),
+		})
 		return
 	}
 

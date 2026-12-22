@@ -392,10 +392,14 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 			return nil
 		},
 		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
-			rw.WriteHeader(http.StatusBadGateway)
+			status, denied := http.StatusForbidden, p.refusesRestrictedDial(rw, r, "http.request", err)
+			if !denied {
+				status = http.StatusBadGateway
+				rw.WriteHeader(status)
+			}
 			if p.exchangeLog != nil {
 				ex, _ := req.Context().Value(interceptExchangeKey{}).(*exchange)
-				ex.fail(err, http.StatusBadGateway)
+				ex.fail(err, status)
 			}
 			credResult, _ := req.Context().Value(interceptCredResultKey{}).(credentialInjectionResult)
 			logURL, _ := req.Context().Value(interceptLogURLKey{}).(string)
@@ -413,12 +417,14 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				Host:            host,
 				Path:            req.URL.Path,
 				RequestType:     "connect",
-				StatusCode:      http.StatusBadGateway,
+				StatusCode:      status,
+				Denied:          denied,
+				DenyReason:      denyReason(denied, err),
 				Duration:        time.Since(reqStartFromContext(req.Context())),
 				RequestHeaders:  preHeaders,
 				RequestSize:     req.ContentLength,
 				ResponseSize:    -1,
-				Err:             err,
+				Err:             denialErr(denied, err),
 				ClientAddr:      r.RemoteAddr,
 				AuthInjected:    len(credResult.InjectedHeaders) > 0,
 				InjectedHeaders: credResult.InjectedHeaders,

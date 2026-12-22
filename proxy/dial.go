@@ -51,6 +51,18 @@ func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
+// refusesRestrictedDial reports whether err is a dial that dialContext refused.
+// If so, it logs the denial and writes the 403 response.
+func (p *Proxy) refusesRestrictedDial(w http.ResponseWriter, r *http.Request, operation string, err error) bool {
+	if !errors.Is(err, errRestrictedDial) {
+		return false
+	}
+	p.logPolicy(r, "network", operation, "restricted-address", err.Error())
+	setBlocked(w.Header(), "restricted-address")
+	http.Error(w, p.brandName()+": request blocked — the destination address is restricted.", http.StatusForbidden)
+	return true
+}
+
 // dialContext connects to addr for a client request. It always refuses a
 // link-local or cloud metadata address, because the metadata server would answer
 // with the identity of the proxy. When the run context carries a host gateway,

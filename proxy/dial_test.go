@@ -87,8 +87,8 @@ func TestDialRefusesNameResolvingToRestrictedAddress(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp.Body.Close()
-			if resp.StatusCode != http.StatusBadGateway {
-				t.Errorf("status = %d, want 502", resp.StatusCode)
+			if resp.StatusCode != http.StatusForbidden {
+				t.Errorf("status = %d, want 403", resp.StatusCode)
 			}
 		})
 		t.Run("connect/"+name, func(t *testing.T) {
@@ -103,8 +103,8 @@ func TestDialRefusesNameResolvingToRestrictedAddress(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp.Body.Close()
-			if resp.StatusCode != http.StatusBadGateway {
-				t.Errorf("status = %d, want 502", resp.StatusCode)
+			if resp.StatusCode != http.StatusForbidden {
+				t.Errorf("status = %d, want 403", resp.StatusCode)
 			}
 		})
 	}
@@ -168,8 +168,8 @@ func TestInterceptDialRefusesNameResolvingToLoopback(t *testing.T) {
 	resp, err := setup.Client.Get(fmt.Sprintf("https://loopback.example:%s/", port))
 	if err == nil {
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusBadGateway {
-			t.Errorf("status = %d, want 502", resp.StatusCode)
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("status = %d, want 403", resp.StatusCode)
 		}
 	}
 	if resolver.lookups.Load() == 0 {
@@ -196,8 +196,8 @@ func TestDialRefusesRestrictedIPLiteralOutsideGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadGateway {
-		t.Errorf("status = %d, want 502 for %s with gateway 10.254.254.254", resp.StatusCode, backend.URL)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("status = %d, want 403 for %s with gateway 10.254.254.254", resp.StatusCode, backend.URL)
 	}
 	if n := hits.Load(); n != 0 {
 		t.Errorf("backend reached %d times through a loopback literal", n)
@@ -235,8 +235,8 @@ func TestGuardedRunCannotReuseUnguardedConnection(t *testing.T) {
 	if got := get("open"); got != http.StatusOK {
 		t.Fatalf("unguarded status = %d, want 200", got)
 	}
-	if got := get("guarded"); got != http.StatusBadGateway {
-		t.Errorf("guarded status = %d, want 502; it reused a connection dialed without the guard", got)
+	if got := get("guarded"); got != http.StatusForbidden {
+		t.Errorf("guarded status = %d, want 403; it reused a connection dialed without the guard", got)
 	}
 	if n := hits.Load(); n != 1 {
 		t.Errorf("backend hits = %d, want 1 (the unguarded request only)", n)
@@ -377,8 +377,8 @@ func TestGuardedRunCannotReuseUnguardedHTTP2Connection(t *testing.T) {
 	if got := get("open"); got != http.StatusOK {
 		t.Fatalf("unguarded status = %d, want 200", got)
 	}
-	if got := get("guarded"); got != http.StatusBadGateway {
-		t.Errorf("guarded status = %d, want 502; it reused an HTTP/2 connection dialed without the guard", got)
+	if got := get("guarded"); got != http.StatusForbidden {
+		t.Errorf("guarded status = %d, want 403; it reused an HTTP/2 connection dialed without the guard", got)
 	}
 	if n := hits.Load(); n != 1 {
 		t.Errorf("backend hits = %d, want 1", n)
@@ -386,7 +386,10 @@ func TestGuardedRunCannotReuseUnguardedHTTP2Connection(t *testing.T) {
 }
 
 func TestProxyRefusesMetadataAddressesWithoutHostGateway(t *testing.T) {
-	proxySrv := httptest.NewServer(NewProxy())
+	p := NewProxy()
+	logged := make(chan RequestLogData, 1)
+	p.SetLogger(func(d RequestLogData) { logged <- d })
+	proxySrv := httptest.NewServer(p)
 	defer proxySrv.Close()
 	client := &http.Client{
 		Timeout:   3 * time.Second,
@@ -406,8 +409,38 @@ func TestProxyRefusesMetadataAddressesWithoutHostGateway(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp.Body.Close()
-			if resp.StatusCode != http.StatusBadGateway {
-				t.Errorf("status = %d, want 502", resp.StatusCode)
+			if resp.StatusCode != http.StatusForbidden {
+				t.Errorf("status = %d, want 403", resp.StatusCode)
+			}
+			if got := resp.Header.Get("X-Gatekeeper-Blocked"); got != "restricted-address" {
+				t.Errorf("X-Gatekeeper-Blocked = %q, want restricted-address", got)
+			}
+			if d := <-logged; !d.Denied || d.Err != nil || d.StatusCode != http.StatusForbidden {
+				t.Errorf("logged Denied = %v, Err = %v, StatusCode = %d; want a 403 denial with no error", d.Denied, d.Err, d.StatusCode)
+			}
+		})
+		t.Run("connect/"+addr, func(t *testing.T) {
+			conn, err := net.Dial("tcp", mustParseURL(proxySrv.URL).Host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", addr, addr)
+			resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusForbidden {
+				t.Errorf("status = %d, want 403", resp.StatusCode)
+			}
+			select {
+			case d := <-logged:
+				if !d.Denied || d.Err != nil || d.StatusCode != http.StatusForbidden || d.RequestType != "connect" {
+					t.Errorf("logged Denied = %v, Err = %v, StatusCode = %d, RequestType = %q; want a 403 connect denial with no error", d.Denied, d.Err, d.StatusCode, d.RequestType)
+				}
+			case <-time.After(2 * time.Second):
+				t.Error("the refused CONNECT wrote no request log")
 			}
 		})
 		t.Run("dial/"+addr, func(t *testing.T) {
