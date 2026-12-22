@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.42.1 — 2026-12-22
+
+### Security
+
+- **Client requests can no longer reach link-local addresses or cloud metadata servers** (`proxy/dial.go`) — the check from v0.28.0 ran only for a run context with `HostGateway`, so a standalone gatekeeper on a cloud VM or a GKE pod with a workload identity forwarded client requests to `169.254.169.254`. Plain HTTP, CONNECT tunnels, and intercepted requests now refuse link-local addresses and the IPv6 metadata addresses `fd00:ec2::254` (AWS) and `fd20:ce::254` (Google Cloud) in every network policy mode, and answer 502. The check uses the resolved address, so a hostname cannot hide it. Credential sources still read the metadata server. Loopback upstreams still work without a host gateway.
+
 ## v0.42.0 — 2026-12-08
 
 ### Changed

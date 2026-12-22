@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type fakeResolver struct {
@@ -382,4 +383,53 @@ func TestGuardedRunCannotReuseUnguardedHTTP2Connection(t *testing.T) {
 	if n := hits.Load(); n != 1 {
 		t.Errorf("backend hits = %d, want 1", n)
 	}
+}
+
+func TestProxyRefusesMetadataAddressesWithoutHostGateway(t *testing.T) {
+	proxySrv := httptest.NewServer(NewProxy())
+	defer proxySrv.Close()
+	client := &http.Client{
+		Timeout:   3 * time.Second,
+		Transport: &http.Transport{Proxy: http.ProxyURL(mustParseURL(proxySrv.URL))},
+	}
+	for _, addr := range []string{
+		"169.254.169.254:80",
+		"169.254.169.252:988",
+		"[::ffff:169.254.169.254]:80",
+		"[fe80::1]:80",
+		"[fd00:ec2::254]:80",
+		"[fd20:ce::254]:80",
+	} {
+		t.Run("http/"+addr, func(t *testing.T) {
+			resp, err := client.Get("http://" + addr + "/")
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusBadGateway {
+				t.Errorf("status = %d, want 502", resp.StatusCode)
+			}
+		})
+		t.Run("dial/"+addr, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			conn, err := dialContext(ctx, "tcp", addr)
+			if err == nil {
+				conn.Close()
+			}
+			if !errors.Is(err, errRestrictedDial) {
+				t.Errorf("error = %v, want errRestrictedDial", err)
+			}
+		})
+	}
+}
+
+func TestDialContextWithoutHostGatewayAllowsLoopback(t *testing.T) {
+	backend := httptest.NewServer(http.NotFoundHandler())
+	defer backend.Close()
+	conn, err := dialContext(context.Background(), "tcp", backend.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
 }
