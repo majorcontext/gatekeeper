@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.42.2 — 2026-12-22
+
+### Changed
+
+- **A refused destination address answers 403, not 502** (`proxy/dial.go`) — a client request to a link-local, cloud metadata, or other restricted address is a policy denial, not an upstream failure. The response now carries `X-Gatekeeper-Blocked: restricted-address`, the request log records a denial at warn level instead of an error, and the refusal counts in `proxy.policy.denials`. Failed connections to allowed addresses still answer 502.
+
 ## v0.42.1 — 2026-12-22
 
 ### Security

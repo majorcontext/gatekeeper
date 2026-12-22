@@ -102,7 +102,9 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	targetConn, err := dialContext(dialCtx, "tcp", dialAddr)
 	if err != nil {
-		http.Error(w, p.errorPrefix()+": dial upstream failed", http.StatusBadGateway)
+		if !p.refusesRestrictedDial(w, r, "http.connect", err) {
+			http.Error(w, p.errorPrefix()+": dial upstream failed", http.StatusBadGateway)
+		}
 		return
 	}
 

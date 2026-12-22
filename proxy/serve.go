@@ -387,12 +387,18 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		logData.StatusCode = http.StatusBadGateway
+		status, denied := http.StatusForbidden, p.refusesRestrictedDial(w, r, "http.request", err)
+		if !denied {
+			status = http.StatusBadGateway
+			http.Error(w, p.errorPrefix()+": upstream request failed", status)
+		}
+		logData.StatusCode = status
+		logData.Denied = denied
+		logData.DenyReason = denyReason(denied, err)
 		logData.Duration = time.Since(start)
-		logData.Err = err
+		logData.Err = denialErr(denied, err)
 		p.logRequest(r, logData)
-		ex.fail(err, http.StatusBadGateway)
-		http.Error(w, p.errorPrefix()+": upstream request failed", http.StatusBadGateway)
+		ex.fail(err, status)
 		return
 	}
 	defer resp.Body.Close()
