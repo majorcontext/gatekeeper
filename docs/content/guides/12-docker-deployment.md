@@ -6,7 +6,7 @@ keywords: ["gatekeeper", "Docker", "container", "ghcr.io", "deployment"]
 
 # Running the container image
 
-Gatekeeper publishes a multi-arch container image to `ghcr.io/majorcontext/gatekeeper` on every `v*` tag (`.github/workflows/release.yml`), built for `linux/amd64` and `linux/arm64` from `cmd/gatekeeper/Dockerfile`. The image is `gcr.io/distroless/static-debian12` with a single static binary at `/gatekeeper` — no shell, no package manager, no other executables.
+Gatekeeper publishes a multi-arch container image to `ghcr.io/majorcontext/gatekeeper` for every `vX.Y.Z` release (`.github/workflows/release.yml`), built for `linux/amd64` and `linux/arm64` from `cmd/gatekeeper/Dockerfile`. The image is `gcr.io/distroless/static-debian12` with a single static binary at `/gatekeeper` — no shell, no package manager, no other executables.
 
 ## Prerequisites
 
