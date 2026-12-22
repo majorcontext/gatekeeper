@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"syscall"
 	"time"
 )
 
@@ -19,14 +20,41 @@ var errRestrictedDial = errors.New("destination address is restricted")
 
 const upstreamDialTimeout = 30 * time.Second
 
-func restrictedAddr(a netip.Addr) bool {
+// The IPv6 metadata servers of AWS and Google Cloud are unique local
+// addresses, so the link-local check does not cover them.
+var (
+	awsMetadataIPv6 = netip.MustParseAddr("fd00:ec2::254")
+	gcpMetadataIPv6 = netip.MustParseAddr("fd20:ce::254")
+)
+
+func linkLocalOrMetadataAddr(a netip.Addr) bool {
 	a = a.WithZone("").Unmap()
-	return a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() ||
-		a.IsLinkLocalMulticast() || a.IsInterfaceLocalMulticast()
+	return a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() ||
+		a.IsInterfaceLocalMulticast() || a == awsMetadataIPv6 || a == gcpMetadataIPv6
 }
 
-// dialContext connects to addr. When the run context carries a host gateway,
-// it resolves a hostname itself, refuses the dial if any resolved address is
+func restrictedAddr(a netip.Addr) bool {
+	a = a.WithZone("").Unmap()
+	return a.IsLoopback() || a.IsUnspecified() || linkLocalOrMetadataAddr(a)
+}
+
+// refuseLinkLocal is a net.Dialer Control function. It receives the resolved
+// address of each connection attempt, so a hostname cannot hide the address.
+func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	if linkLocalOrMetadataAddr(ap.Addr()) {
+		return errRestrictedDial
+	}
+	return nil
+}
+
+// dialContext connects to addr for a client request. It always refuses a
+// link-local or cloud metadata address, because the metadata server would answer
+// with the identity of the proxy. When the run context carries a host gateway,
+// it also resolves a hostname itself, refuses the dial if any resolved address is
 // loopback, unspecified or link-local, and dials the checked IP so a second
 // lookup cannot change the answer. The gateway itself is exempt.
 func dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -35,6 +63,7 @@ func dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	d := net.Dialer{KeepAlive: 30 * time.Second}
 	rc, _ := ctx.Value(runContextKey).(*RunContextData)
 	if rc == nil || rc.HostGateway == "" {
+		d.Control = refuseLinkLocal
 		return d.DialContext(ctx, network, addr)
 	}
 	host, port, err := net.SplitHostPort(addr)
