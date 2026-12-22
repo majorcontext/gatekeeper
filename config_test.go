@@ -963,3 +963,37 @@ func TestParseConfig_HostPatternStars(t *testing.T) {
 		})
 	}
 }
+
+func TestParseConfig_PostgresBranchRoles(t *testing.T) {
+	const rule = "        - branch: br-prod\n          roles: [app_ro]\n"
+	tests := []struct {
+		name, resolver, rules, wantErr string
+	}{
+		{"valid", "neon", rule + "          log_only: true\n", ""},
+		{"empty branch", "neon", "        - roles: [app_ro]\n", "branch"},
+		{"branch name instead of ID", "neon", "        - branch: main\n          roles: [app_ro]\n", `"main"`},
+		{"no roles", "neon", "        - branch: br-prod\n", "roles"},
+		{"empty role", "neon", "        - branch: br-prod\n          roles: [\"\"]\n", "roles"},
+		{"duplicate branch", "neon", rule + rule, "duplicate"},
+		{"static resolver", "static", rule, "neon"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			y := "credentials:\n  - host: \"*.neon.tech\"\n    postgres:\n      resolver: " + tt.resolver +
+				"\n      branch_roles:\n" + tt.rules + "    source:\n      type: static\n      value: k\n"
+			cfg, err := ParseConfig([]byte(y))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), "branch_roles") || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("ParseConfig error = %v, want a branch_roles error with %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseConfig: %v", err)
+			}
+			if r := cfg.Credentials[0].Postgres.BranchRoles[0]; r.Branch != "br-prod" || !r.LogOnly {
+				t.Errorf("rule = %+v, want br-prod, log only", r)
+			}
+		})
+	}
+}

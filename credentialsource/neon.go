@@ -127,6 +127,14 @@ func (r *NeonResolver) Type() string { return "neon" }
 // "ep-cool-darkness-123456.us-east-2.aws.neon.tech"). Host comparison is
 // case-insensitive since SNI values are case-insensitive.
 func (r *NeonResolver) ResolvePassword(ctx context.Context, host, user, database string) (string, error) {
+	return r.ResolvePasswordOnBranch(ctx, host, user, database, nil)
+}
+
+// ResolvePasswordOnBranch is ResolvePassword with a check of the branch the
+// password is for. It calls a non-nil allow before it returns or looks up a
+// password, with an empty branchID when it cannot determine the branch, and
+// returns an error that wraps any error from allow.
+func (r *NeonResolver) ResolvePasswordOnBranch(ctx context.Context, host, user, database string, allow func(branchID string) error) (string, error) {
 	// Don't begin work for a caller that has already given up. The API calls
 	// themselves run on their own deadlines inside the singleflight closures
 	// below, so they aren't bound to this (possibly shared) caller's context.
@@ -146,7 +154,9 @@ func (r *NeonResolver) ResolvePassword(ctx context.Context, host, user, database
 	}
 
 	r.mu.Lock()
-	if cached, ok := r.passwords[cacheKey]; ok && time.Now().Before(cached.expiresAt) {
+	cached, haveCached := r.passwords[cacheKey]
+	haveCached = haveCached && time.Now().Before(cached.expiresAt)
+	if haveCached && allow == nil {
 		r.mu.Unlock()
 		return cached.password, nil
 	}
@@ -173,6 +183,14 @@ func (r *NeonResolver) ResolvePassword(ctx context.Context, host, user, database
 			return r.findEndpoint(fctx, endpointID)
 		})
 		if ferr != nil {
+			if allow != nil {
+				if err := allow(""); err != nil {
+					return "", fmt.Errorf("%w: %w", err, ferr)
+				}
+				if haveCached {
+					return cached.password, nil
+				}
+			}
 			return "", ferr
 		}
 		info = v.(neonEndpointInfo)
@@ -189,6 +207,15 @@ func (r *NeonResolver) ResolvePassword(ctx context.Context, host, user, database
 			r.endpoints[endpointID] = info
 		}
 		r.mu.Unlock()
+	}
+
+	if allow != nil {
+		if err := allow(info.branchID); err != nil {
+			return "", err
+		}
+		if haveCached {
+			return cached.password, nil
+		}
 	}
 
 	// Collapse a concurrent stampede of password fetches for the same

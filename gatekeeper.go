@@ -462,6 +462,11 @@ func (s *Server) loadCredentials(ctx context.Context, cfg *Config) (err error) {
 			var resolver proxy.PostgresCredentialResolver
 			if e.neon != nil {
 				resolver = e.neon
+				if rules := e.cred.Postgres.BranchRoles; len(rules) > 0 {
+					if resolver, err = proxy.NewRoleLimitedPostgresResolver(e.neon, rules); err != nil {
+						return fmt.Errorf("postgres credential for %s: %w", e.cred.Host, err)
+					}
+				}
 			} else {
 				resolver = proxy.NewStaticPostgresResolver(e.source.val)
 			}

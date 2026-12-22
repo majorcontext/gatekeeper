@@ -70,6 +70,9 @@ func (s *Server) installRequestLogger() {
 			attrs = append(attrs, slog.Bool("denied", true))
 			attrs = append(attrs, slog.String("deny_reason", data.DenyReason))
 		}
+		if data.WouldDenyReason != "" {
+			attrs = append(attrs, slog.String("would_deny_reason", data.WouldDenyReason))
+		}
 		if data.RequestSize >= 0 {
 			attrs = append(attrs, slog.Int64("request_size", data.RequestSize))
 		}

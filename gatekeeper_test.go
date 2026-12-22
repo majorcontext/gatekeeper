@@ -3939,6 +3939,24 @@ func TestPostgresCredentialProjectEnv_OtherProjectEndpointDenied(t *testing.T) {
 	}
 }
 
+func TestPostgresCredentialBranchRoles_Denied(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/projects/proj-1/endpoints" {
+			t.Errorf("Neon API call %q, want no password lookup", r.URL.Path)
+		}
+		fmt.Fprint(w, `{"endpoints":[{"id":"ep-cool-darkness-123456","branch_id":"br-prod"}]}`)
+	}))
+	t.Cleanup(api.Close)
+	srv, pool := startNeonRelay(t, &PostgresCredentialConfig{
+		Resolver: "neon", Project: "proj-1",
+		BranchRoles: []proxy.PostgresBranchRoles{{Branch: "br-prod", Roles: []string{"app_ro"}}},
+	}, api.URL)
+
+	if got := relayErrorCode(t, srv, pool, "ep-cool-darkness-123456.us-east-2.aws.neon.tech"); got != "28000" {
+		t.Errorf("error code = %q, want 28000", got)
+	}
+}
+
 func TestPostgresCredentialProjectEnv_EmptyValueRegistersNothing(t *testing.T) {
 	t.Setenv("TEST_NEON_PROJECT", "")
 	var calls atomic.Int32
