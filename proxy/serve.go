@@ -123,6 +123,14 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if wantsInjectionOptOut(r) {
+		if !p.allowInjectionOptOut {
+			p.refuseInjectionOptOut(w, r)
+			return
+		}
+		r = r.WithContext(withInjectionOptOut(r.Context()))
+	}
+
 	// Inject MCP credentials if request matches configured server
 	p.injectMCPCredentials(r)
 

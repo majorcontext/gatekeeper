@@ -18,6 +18,7 @@ const (
 	runContextKey contextKey = iota
 	requestIDKey
 	userIDKey
+	injectionOptOutKey
 )
 
 // newRequestID generates a TypeID with prefix "req" (e.g., "req_01h455vb4pex5vsknk084sn02q").
@@ -132,6 +133,7 @@ type RequestLogData struct {
 	AuthInjected            bool            // True if any credential header was injected for this host
 	InjectedHeaders         map[string]bool // Lower-cased header names that were injected
 	Grants                  []string        // Credential grant names that were injected
+	InjectionOptOut         bool            // True if the client turned credential injection off
 	Denied                  bool            // True if request was denied by network/keep policy
 	DenyReason              string          // Why the request was denied (e.g., "network_policy", "keep_policy")
 	RunID                   string          // Run ID from per-run context (daemon mode)
@@ -387,6 +389,7 @@ type Proxy struct {
 	upstreamCAs            *x509.CertPool                             // optional CA pool for upstream TLS verification
 	captureRequestHeaders  []string
 	captureResponseHeaders []string
+	allowInjectionOptOut   bool
 	branding               Branding // client-visible wording of blocks and errors
 
 	h2UpstreamTransports  map[poolKey]*http.Transport

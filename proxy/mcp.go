@@ -66,6 +66,9 @@ func (p *Proxy) injectMCPCredentials(req *http.Request) {
 // The ctxReq parameter provides the RunContextData (from CONNECT request context),
 // while targetReq is the actual request being modified.
 func (p *Proxy) injectMCPCredentialsWithContext(ctxReq, targetReq *http.Request) {
+	if injectionOptedOut(ctxReq) {
+		return
+	}
 	mcpServers := p.getMCPServersForRequest(ctxReq)
 	if len(mcpServers) == 0 {
 		return

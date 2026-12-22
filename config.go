@@ -75,6 +75,10 @@ type ProxyConfig struct {
 	// the port is reachable solely through the load balancer, and never use
 	// client_ip for security decisions.
 	ProxyProtocol bool `yaml:"proxy_protocol,omitempty"`
+
+	// AllowInjectionOptOut lets a client send its own credentials by ending
+	// its proxy username with ";inject=off". Default false.
+	AllowInjectionOptOut bool `yaml:"allow_injection_opt_out,omitempty"`
 }
 
 // TLSConfig configures the CA certificate used for TLS interception.

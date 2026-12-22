@@ -155,6 +155,30 @@ Because the header is honored from any peer, a client that can reach the listene
 
 The Postgres data-plane listener has its own, independent toggle — see [postgres.proxy_protocol](#postgresproxy_protocol).
 
+### proxy.allow_injection_opt_out
+
+Let a client send its own credentials to a host that has a credential rule.
+
+```yaml
+proxy:
+  allow_injection_opt_out: true
+```
+
+- **Type:** `bool`
+- **Required:** No
+- **Default:** `false`
+
+A client turns injection off by ending its proxy username with `;inject=off`:
+
+```bash
+HTTPS_PROXY='http://alice;inject=off:my-secret-token@127.0.0.1:9080' \
+  curl -H "Authorization: Bearer $MY_TOKEN" https://api.github.com/user
+```
+
+The opt-out applies to each request sent through that proxy URL. Gatekeeper then runs no credential resolver, injects no header, substitutes no token, applies no `add_headers` or `remove_headers`, and sends the client's own headers upstream. Network policy, Keep policy, TLS interception, and request logs are unchanged. The request log has `injection_opt_out=true`, and `user_id` has no suffix. The opt-out has no effect on relay endpoints or on the Postgres listener.
+
+When the setting is `false`, a request with the suffix answers `403` with the header `X-Gatekeeper-Blocked: injection-opt-out`. Leave it `false` when you rely on injection to replace every credential a client sends to a host.
+
 ---
 
 ## tls

@@ -12,8 +12,13 @@ import (
 // ProxyAuth returns the user and password of a Basic Proxy-Authorization
 // header. ok is false when the header is absent, is not Basic, is not valid
 // base64, or has no ":" separator. Bearer credentials are not Basic and
-// report ok false.
+// report ok false. An injection opt-out suffix is not part of the user.
 func ProxyAuth(r *http.Request) (user, pass string, ok bool) {
+	user, pass, ok = basicProxyAuth(r)
+	return strings.TrimSuffix(user, injectionOptOutSuffix), pass, ok
+}
+
+func basicProxyAuth(r *http.Request) (user, pass string, ok bool) {
 	if r == nil {
 		return "", "", false
 	}

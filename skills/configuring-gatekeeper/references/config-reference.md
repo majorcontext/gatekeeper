@@ -21,6 +21,7 @@ postgres:     { ... }   # optional: Postgres data-plane listener
 | `host`       | yes      | —       | Bind address. `127.0.0.1` for local; `0.0.0.0` to accept clients on other hosts. |
 | `port`       | yes      | —       | Listener port, e.g. `9080`.                              |
 | `auth_token` | no       | —       | Token clients must present via `Proxy-Authorization`. Also used as the Postgres password on the data plane. Constant-time compared. |
+| `allow_injection_opt_out` | no | `false` | Let a client send its own credentials by ending its proxy username with `;inject=off`. |
 
 ## tls
 
