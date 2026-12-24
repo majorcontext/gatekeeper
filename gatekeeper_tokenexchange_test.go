@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -1010,5 +1011,115 @@ func TestTokenExchangeUpstreamUnauthorizedSignalsNextExchange(t *testing.T) {
 	}
 	if upstreamCalls != 2 {
 		t.Errorf("upstream calls = %d, want 2 (no retries)", upstreamCalls)
+	}
+}
+
+func TestResourcePathSegments(t *testing.T) {
+	var mu sync.Mutex
+	var resources []string
+	sts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resource := r.PostFormValue("resource")
+		mu.Lock()
+		resources = append(resources, resource)
+		mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "token for " + resource, "token_type": "Bearer", "expires_in": 60})
+	}))
+	defer sts.Close()
+
+	resolver, err := resolveTokenExchange(CredentialConfig{
+		Host: "git.example.com",
+		Source: SourceConfig{
+			Type: "token-exchange", Endpoint: sts.URL, ClientID: "gk", ClientSecret: "secret",
+			SubjectHeader: "X-Subject", Resource: "https://git.example.com/", ResourcePathSegments: 2,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, path, resource string
+		cached, refused      bool
+	}{
+		{name: "first repository", path: "/acme/one.git/info/refs?service=git-upload-pack", resource: "https://git.example.com/acme/one.git"},
+		{name: "same repository", path: "/acme/one.git/git-upload-pack", resource: "https://git.example.com/acme/one.git", cached: true},
+		{name: "second repository", path: "/acme/two.git/info/refs", resource: "https://git.example.com/acme/two.git"},
+		{name: "fewer segments", path: "/login", resource: "https://git.example.com/login"},
+		{name: "root", path: "/", resource: "https://git.example.com/"},
+		{name: "escaped name", path: "/acme/a%20b/info", resource: "https://git.example.com/acme/a%20b"},
+		{name: "dot segment", path: "/acme/one.git/../two.git/info/refs", refused: true},
+		{name: "escaped dot segment", path: "/acme/one.git/%2e%2e/two.git", refused: true},
+		{name: "escaped slash", path: "/acme%2Fone.git/info", refused: true},
+		{name: "trailing slash", path: "/login/", resource: "https://git.example.com/login", cached: true},
+		{name: "empty first segment", path: "//acme/one.git", refused: true},
+		{name: "empty last sent segment", path: "/acme//one.git", refused: true},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "https://git.example.com"+tt.path, nil)
+		req.Header.Set("X-Subject", "alice")
+		before := len(resources)
+		creds, err := resolver(context.Background(), req, req, "git.example.com")
+		if tt.refused {
+			if err == nil || len(resources) != before {
+				t.Errorf("%s: err = %v, exchanges = %d, want an error and no exchange", tt.name, err, len(resources)-before)
+			}
+			continue
+		}
+		if err != nil || len(creds) != 1 || !strings.HasSuffix(creds[0].Value, "token for "+tt.resource) {
+			t.Errorf("%s: creds = %+v, err = %v, want the token for %s", tt.name, creds, err, tt.resource)
+		}
+		if cached := len(resources) == before; cached != tt.cached {
+			t.Errorf("%s: served from cache = %v, want %v", tt.name, cached, tt.cached)
+		}
+	}
+}
+
+func TestResourcePathSegments_InvalidatesOneResource(t *testing.T) {
+	var exchanges atomic.Int32
+	sts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		exchanges.Add(1)
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 60})
+	}))
+	defer sts.Close()
+	resolver, err := resolveTokenExchange(CredentialConfig{Host: "git.example.com", Source: SourceConfig{
+		Type: "token-exchange", Endpoint: sts.URL, ClientID: "gk", ClientSecret: "secret",
+		SubjectHeader: "X-Subject", Resource: "https://git.example.com", ResourcePathSegments: 2,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(path string) proxy.CredentialHeader {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "https://git.example.com"+path, nil)
+		req.Header.Set("X-Subject", "alice")
+		creds, err := resolver(context.Background(), req, req, "git.example.com")
+		if err != nil || len(creds) != 1 {
+			t.Fatalf("creds = %+v, err = %v", creds, err)
+		}
+		return creds[0]
+	}
+	one := resolve("/acme/one/x")
+	resolve("/acme/two/x")
+	one.InvalidateWithStatus(http.StatusUnauthorized)
+	resolve("/acme/two/x")
+	if n := exchanges.Load(); n != 2 {
+		t.Fatalf("exchanges after the other resource was rejected = %d, want 2", n)
+	}
+	resolve("/acme/one/x")
+	if n := exchanges.Load(); n != 3 {
+		t.Fatalf("exchanges after the rejected resource was requested again = %d, want 3", n)
+	}
+}
+
+func TestResourcePathSegments_Validation(t *testing.T) {
+	for name, cfg := range map[string]SourceConfig{
+		"negative":         {Resource: "https://git.example.com", ResourcePathSegments: -1},
+		"without resource": {ResourcePathSegments: 2},
+	} {
+		cfg.Type, cfg.Endpoint, cfg.ClientID, cfg.ClientSecret, cfg.SubjectHeader = "token-exchange", "https://sts.example.com", "gk", "secret", "X-Subject"
+		if _, err := resolveTokenExchange(CredentialConfig{Host: "git.example.com", Source: cfg}); err == nil || !strings.Contains(err.Error(), "resource_path_segments") {
+			t.Errorf("%s: err = %v, want a resource_path_segments error", name, err)
+		}
+	}
+	if _, err := resolveSource(SourceConfig{Type: "static", Value: "x", ResourcePathSegments: 2}); err == nil {
+		t.Error("a static source accepts resource_path_segments")
 	}
 }

@@ -746,3 +746,29 @@ func TestRelay_CrossHostRedirectNotFollowed(t *testing.T) {
 		t.Errorf("redirect target received %d requests (x-api-key=%v), want 0", n, leaked.Load())
 	}
 }
+
+func TestRelay_ResolverSeesTargetURL(t *testing.T) {
+	var leaked string
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("X-Subject")
+	}))
+	defer upstream.Close()
+
+	p := NewProxy()
+	if err := p.AddRelay("git", upstream.URL+"/base"); err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	p.SetCredentialResolver("127.0.0.1", func(_ context.Context, _, inner *http.Request, _ string) ([]CredentialHeader, error) {
+		path = inner.URL.Path
+		inner.Header.Del("X-Subject")
+		return nil, nil
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/relay/git/acme/one.git/info/refs", nil)
+	req.Header.Set("X-Subject", "alice")
+	p.ServeHTTP(httptest.NewRecorder(), req)
+	if path != "/base/acme/one.git/info/refs" || leaked != "" {
+		t.Fatalf("resolver path = %q, subject sent upstream = %q; want the target path and no subject", path, leaked)
+	}
+}

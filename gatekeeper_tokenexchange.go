@@ -28,6 +28,8 @@ type tokenExchangeResolverConfig struct {
 	Prefix           string
 	Format           string
 	StaticFallback   string
+
+	ResourcePathSegments int
 }
 
 func newTokenExchangeResolver(cfg tokenExchangeResolverConfig) proxy.CredentialResolver {
@@ -41,17 +43,18 @@ func newTokenExchangeResolver(cfg tokenExchangeResolverConfig) proxy.CredentialR
 			SubjectTokenType: cfg.SubjectTokenType,
 			ActorTokenType:   cfg.ActorTokenType,
 		},
-		SubjectHeader:  cfg.SubjectHeader,
-		SubjectFrom:    cfg.SubjectFrom,
-		ActorTokenFrom: cfg.ActorTokenFrom,
-		BotSubject:     cfg.BotSubject,
-		Grant:          cfg.Grant,
-		Header:         cfg.Header,
-		Prefix:         cfg.Prefix,
-		Format:         cfg.Format,
-		ProxyAuth:      extractProxyAuthCredentials,
-		RequestID:      proxy.RequestIDFromContext,
-		AuthValue:      ensureAuthScheme,
+		SubjectHeader:        cfg.SubjectHeader,
+		SubjectFrom:          cfg.SubjectFrom,
+		ActorTokenFrom:       cfg.ActorTokenFrom,
+		BotSubject:           cfg.BotSubject,
+		ResourcePathSegments: cfg.ResourcePathSegments,
+		Grant:                cfg.Grant,
+		Header:               cfg.Header,
+		Prefix:               cfg.Prefix,
+		Format:               cfg.Format,
+		ProxyAuth:            extractProxyAuthCredentials,
+		RequestID:            proxy.RequestIDFromContext,
+		AuthValue:            ensureAuthScheme,
 	})
 	return func(ctx context.Context, proxyReq, innerReq *http.Request, host string) ([]proxy.CredentialHeader, error) {
 		headers, err := resolve(ctx, proxyReq, innerReq, host)
@@ -130,6 +133,12 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 	if cfg.StaticFallback != "" && cfg.StaticFallback != "auto" && cfg.StaticFallback != "explicit" {
 		return nil, fmt.Errorf("token-exchange source: unsupported static_fallback value %q (supported: auto, explicit)", cfg.StaticFallback)
 	}
+	if cfg.ResourcePathSegments < 0 {
+		return nil, fmt.Errorf("token-exchange source: resource_path_segments must not be negative")
+	}
+	if cfg.ResourcePathSegments > 0 && cfg.Resource == "" {
+		return nil, fmt.Errorf("token-exchange source: resource_path_segments requires 'resource'")
+	}
 	if cfg.ClientSecret == "" && cfg.ClientSecretEnv == "" {
 		return nil, fmt.Errorf("token-exchange source requires 'client_secret' or 'client_secret_env' field")
 	}
@@ -138,7 +147,7 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 	}
 	// Reject extraneous fields from other source types
 	if cfg.Var != "" || cfg.Value != "" || cfg.Command != "" || cfg.TTL != "" || cfg.Secret != "" || cfg.Region != "" || cfg.Project != "" || cfg.Version != "" || cfg.AppID != "" || cfg.InstallationID != "" || cfg.PrivateKeyPath != "" || cfg.PrivateKeyEnv != "" || cfg.Scopes != "" || cfg.ADC || cfg.TargetServiceAccount != "" {
-		return nil, fmt.Errorf("token-exchange source only uses 'endpoint', 'client_id', 'client_secret'/'client_secret_env', 'subject_header'/'subject_from', 'bot_subject', 'static_fallback', 'actor_token_from', 'actor_token_type', 'subject_token_type', and 'resource'; found extraneous fields")
+		return nil, fmt.Errorf("token-exchange source only uses 'endpoint', 'client_id', 'client_secret'/'client_secret_env', 'subject_header'/'subject_from', 'bot_subject', 'static_fallback', 'actor_token_from', 'actor_token_type', 'subject_token_type', 'resource', and 'resource_path_segments'; found extraneous fields")
 	}
 
 	clientSecret := cfg.ClientSecret
@@ -171,22 +180,23 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 	}
 
 	return newTokenExchangeResolver(tokenExchangeResolverConfig{
-		Source:           src,
-		Endpoint:         cfg.Endpoint,
-		ClientID:         cfg.ClientID,
-		ClientSecret:     clientSecret,
-		Resource:         cfg.Resource,
-		SubjectTokenType: cfg.SubjectTokenType,
-		ActorTokenType:   cfg.ActorTokenType,
-		SubjectHeader:    cfg.SubjectHeader,
-		SubjectFrom:      cfg.SubjectFrom,
-		ActorTokenFrom:   cfg.ActorTokenFrom,
-		BotSubject:       cfg.BotSubject,
-		Grant:            cred.Grant,
-		Header:           header,
-		Prefix:           cred.Prefix,
-		Format:           cred.Format,
-		StaticFallback:   cfg.StaticFallback,
+		Source:               src,
+		Endpoint:             cfg.Endpoint,
+		ClientID:             cfg.ClientID,
+		ClientSecret:         clientSecret,
+		Resource:             cfg.Resource,
+		SubjectTokenType:     cfg.SubjectTokenType,
+		ActorTokenType:       cfg.ActorTokenType,
+		SubjectHeader:        cfg.SubjectHeader,
+		SubjectFrom:          cfg.SubjectFrom,
+		ActorTokenFrom:       cfg.ActorTokenFrom,
+		BotSubject:           cfg.BotSubject,
+		Grant:                cred.Grant,
+		Header:               header,
+		Prefix:               cred.Prefix,
+		Format:               cred.Format,
+		StaticFallback:       cfg.StaticFallback,
+		ResourcePathSegments: cfg.ResourcePathSegments,
 	}), nil
 }
 

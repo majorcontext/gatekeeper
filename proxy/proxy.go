@@ -253,6 +253,7 @@ type SourceConfig struct {
 	SubjectFrom          string `yaml:"subject_from,omitempty"`
 	SubjectTokenType     string `yaml:"subject_token_type,omitempty"`
 	Resource             string `yaml:"resource,omitempty"`
+	ResourcePathSegments int    `yaml:"resource_path_segments,omitempty"`
 	ActorTokenFrom       string `yaml:"actor_token_from,omitempty"`
 	ActorTokenType       string `yaml:"actor_token_type,omitempty"`
 	BotSubject           string `yaml:"bot_subject,omitempty"`
