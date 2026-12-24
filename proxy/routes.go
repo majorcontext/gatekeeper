@@ -98,9 +98,9 @@ func compileRoute(r Route) (*route, error) {
 	}
 	paths := make([]string, len(r.Paths))
 	for i, path := range r.Paths {
-		paths[i] = strings.TrimSuffix(lowerASCII(path), "/")
+		paths[i] = lowerASCII(path)
 		u := &url.URL{Path: path}
-		if !strings.HasPrefix(path, "/") || paths[i] == "" || strings.ContainsAny(path, "?#") || checkRoutePath(u, pathDepth(path)) != nil {
+		if !strings.HasPrefix(path, "/") || path == "/" || strings.ContainsAny(path, "?#") || checkRoutePath(u, pathDepth(path)) != nil {
 			return nil, fmt.Errorf("host %q: paths entry %q must be a plain path prefix such as \"/graphql\"", r.Host, path)
 		}
 	}
@@ -158,17 +158,23 @@ func (rt *route) covers(other *route) bool {
 	if len(rt.Paths) == 0 {
 		return true
 	}
-	return len(other.Paths) > 0 && !slices.ContainsFunc(other.Paths, func(path string) bool { return !rt.matchesPath(path) })
+	return len(other.Paths) > 0 && !slices.ContainsFunc(other.Paths, func(path string) bool { return !rt.hasPrefixOf(path) })
 }
 
 // overlaps ignores methods: each route matches all but a finite set of them.
 func (rt *route) overlaps(other *route) bool {
 	return len(rt.Paths) == 0 || len(other.Paths) == 0 ||
-		slices.ContainsFunc(other.Paths, rt.matchesPath) || slices.ContainsFunc(rt.Paths, other.matchesPath)
+		slices.ContainsFunc(other.Paths, rt.hasPrefixOf) || slices.ContainsFunc(rt.Paths, other.hasPrefixOf)
 }
 
+// matchesPath lets the prefix "/v1/" match "/v1" too, because many servers
+// answer both alike.
 func (rt *route) matchesPath(path string) bool {
 	path = lowerASCII(path)
+	return rt.hasPrefixOf(path) || slices.Contains(rt.Paths, path+"/")
+}
+
+func (rt *route) hasPrefixOf(path string) bool {
 	return slices.ContainsFunc(rt.Paths, func(prefix string) bool { return strings.HasPrefix(path, prefix) })
 }
 
@@ -425,7 +431,6 @@ func (p *Proxy) failRoute(w http.ResponseWriter, rt *route, in routedRequest, er
 	http.Error(w, p.errorPrefix()+": the upstream of the route for "+rt.Host+" did not answer", http.StatusBadGateway)
 }
 
-// refuseRoute answers 403 for a request that a route covers but cannot carry.
 func (p *Proxy) refuseRoute(w http.ResponseWriter, ctxReq *http.Request, base RequestLogData, start time.Time, host, reason string) {
 	reason = "route for " + host + ": " + reason
 	p.logExit(ctxReq, base, start, http.StatusForbidden, func(d *RequestLogData) { d.Denied, d.DenyReason = true, reason })
@@ -434,8 +439,6 @@ func (p *Proxy) refuseRoute(w http.ResponseWriter, ctxReq *http.Request, base Re
 	http.Error(w, p.brandName()+": request blocked — "+reason+".", http.StatusForbidden)
 }
 
-// refusesRoutedTarget refuses a relay or MCP request whose configured target
-// is covered by a route.
 func (p *Proxy) refusesRoutedTarget(w http.ResponseWriter, r *http.Request, target *url.URL, base RequestLogData, start time.Time) bool {
 	rt, err := p.routeFor(r, target.Hostname(), target)
 	if rt == nil && err == nil {

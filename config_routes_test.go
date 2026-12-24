@@ -21,6 +21,7 @@ func TestConfigRoutesValidation(t *testing.T) {
 	}{
 		{"methods and paths", tls + "routes: [{" + a + ", except_methods: [GET, HEAD], " + up + "}, {" + a + ", paths: [/graphql], " + up + "}]", ""},
 		{"disjoint paths to two upstreams", tls + "routes: [{" + a + ", paths: [/a], " + up + "}, {" + a + ", paths: [/b], upstream: 'http://relay.internal:8080'}]", ""},
+		{"wider path after a path with a slash", tls + "routes: [{" + a + ", paths: [/v1/], " + up + "}, {" + a + ", paths: [/v1], " + up + "}]", ""},
 		{"no CA", "routes: [{" + a + ", " + up + "}]", "routes require tls.ca_cert and tls.ca_key"},
 		{"no host", tls + "routes: [{" + up + "}]", "host is required"},
 		{"wildcard host", tls + "routes: [{host: '*.example.com', " + up + "}]", "one exact host name"},

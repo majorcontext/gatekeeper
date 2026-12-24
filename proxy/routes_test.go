@@ -99,6 +99,9 @@ func TestRouteSelectsRequests(t *testing.T) {
 		{"GET", "/GraphQL", "", relay},
 		{"GET", "/%67raphql", "", relay},
 		{"GET", "/graphql/x", "", relay},
+		{"GET", "/v1/items", "", relay},
+		{"GET", "/v1", "", relay},
+		{"GET", "/v10/items", "", origin},
 		{"GET", "//graphql", "", refused},
 		{"GET", "/%2567raphql", "", refused},
 		{"GET", "/%2Fgraphql", "", refused},
@@ -114,7 +117,7 @@ func TestRouteSelectsRequests(t *testing.T) {
 		{"POST", "/x/../../other", "", refused},
 	}
 	s := newRouteSetup(t, nil)
-	s.route(t, Route{ExceptMethods: []string{"GET", "HEAD"}}, Route{Paths: []string{"/graphql"}})
+	s.route(t, Route{ExceptMethods: []string{"GET", "HEAD"}}, Route{Paths: []string{"/graphql", "/v1/"}})
 	for name, plane := range s.planes(t, "alice") {
 		for _, row := range rows {
 			t.Run(name+"/"+row.method+" "+row.path+" "+row.override, func(t *testing.T) {
