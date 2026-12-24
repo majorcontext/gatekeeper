@@ -228,6 +228,12 @@ func (s *Server) configurePolicy(cfg *Config) error {
 		s.proxy.SetAuthToken(authToken)
 	}
 
+	if cfg.Proxy.DefaultUserEnv != "" {
+		if err := s.proxy.SetDefaultUser(os.Getenv(cfg.Proxy.DefaultUserEnv)); err != nil {
+			return fmt.Errorf("proxy.default_user_env: %w", err)
+		}
+	}
+
 	s.proxy.SetAllowInjectionOptOut(cfg.Proxy.AllowInjectionOptOut)
 
 	// actor_token_from requires a non-empty proxy password.

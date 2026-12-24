@@ -56,6 +56,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r = p.withDefaultLogin(r)
+
 	// Authentication and context resolution.
 	// When a contextResolver is set (daemon mode), extract the proxy auth token,
 	// resolve it to per-run context data, and store it in the request context.

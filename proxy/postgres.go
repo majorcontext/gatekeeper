@@ -742,35 +742,8 @@ func (s *PostgresServer) handleConn(conn net.Conn) {
 		database = user
 	}
 
-	// Demand a cleartext password — the run token. It is only ever read inside
-	// the TLS tunnel established above, so it is never exposed on the wire.
-	backend.Send(&pgproto3.AuthenticationCleartextPassword{})
-	if err := backend.Flush(); err != nil {
-		return
-	}
-	if err := backend.SetAuthType(pgproto3.AuthTypeCleartextPassword); err != nil {
-		return
-	}
-	msg, err := backend.Receive()
-	if err != nil {
-		return
-	}
-	pw, ok := msg.(*pgproto3.PasswordMessage)
+	rc, ok := s.logIn(backend, conn.RemoteAddr().String(), sniHost)
 	if !ok {
-		sendPGError(backend, "28P01", "password authentication failed")
-		return
-	}
-
-	rc, ok := s.authenticate(pw.Password)
-	if !ok {
-		// The run token itself must never be logged, not even a prefix — only
-		// that authentication at this boundary failed, and where from.
-		slog.Warn("postgres run-token authentication failed",
-			"subsystem", "proxy",
-			"stage", "run_token_auth",
-			"client_addr", conn.RemoteAddr().String(),
-			"host", sniHost)
-		sendPGError(backend, "28P01", "password authentication failed")
 		return
 	}
 
@@ -792,6 +765,47 @@ func (s *PostgresServer) handleConn(conn net.Conn) {
 	// timeout budget rather than starting a fresh 30s window after a slow
 	// client handshake has already consumed most of it.
 	s.serveAuthenticated(ctx, tlsConn, backend, rc, sniHost, user, database, forwardParams)
+}
+
+// logIn asks the client for the run token and validates it. It asks for no
+// password when the proxy has a default user, because a client without one
+// cannot answer.
+func (s *PostgresServer) logIn(backend *pgproto3.Backend, clientAddr, sniHost string) (rc *RunContextData, ok bool) {
+	if s.proxy.defaultUser != "" {
+		return nil, true
+	}
+
+	// Demand a cleartext password — the run token. It is only ever read inside
+	// the TLS tunnel of the connection, so it is never exposed on the wire.
+	backend.Send(&pgproto3.AuthenticationCleartextPassword{})
+	if err := backend.Flush(); err != nil {
+		return nil, false
+	}
+	if err := backend.SetAuthType(pgproto3.AuthTypeCleartextPassword); err != nil {
+		return nil, false
+	}
+	msg, err := backend.Receive()
+	if err != nil {
+		return nil, false
+	}
+	pw, ok := msg.(*pgproto3.PasswordMessage)
+	if !ok {
+		sendPGError(backend, "28P01", "password authentication failed")
+		return nil, false
+	}
+
+	rc, ok = s.authenticate(pw.Password)
+	if !ok {
+		// The run token itself must never be logged, not even a prefix — only
+		// that authentication at this boundary failed, and where from.
+		slog.Warn("postgres run-token authentication failed",
+			"subsystem", "proxy",
+			"stage", "run_token_auth",
+			"client_addr", clientAddr,
+			"host", sniHost)
+		sendPGError(backend, "28P01", "password authentication failed")
+	}
+	return rc, ok
 }
 
 // authenticate validates the run token and returns the matching run context.
