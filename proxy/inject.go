@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // getTokenSubstitution returns the token substitution for a host.
@@ -490,6 +491,10 @@ func getRunContext(r *http.Request) *RunContextData {
 // header and whose credentials do not answer that header has the header
 // removed, so the selecting placeholder never reaches upstream.
 func (p *Proxy) getCredentialsForRequest(ctxReq, innerReq *http.Request, host, path string) (resolvedCredentials, error) {
+	start := time.Now()
+	defer func() {
+		requestTimerFrom(innerReq.Context()).update(func(rt *RequestTimings) { rt.Credentials = time.Since(start) })
+	}()
 	var resolved resolvedCredentials
 	var err error
 	switch {

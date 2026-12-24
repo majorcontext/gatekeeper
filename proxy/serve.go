@@ -14,6 +14,7 @@ import (
 
 // ServeHTTP handles proxy requests.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
 	// Assign a request ID: use X-Request-Id from the caller if present, otherwise generate one.
 	reqID := r.Header.Get("X-Request-Id")
 	if reqID == "" {
@@ -150,7 +151,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"host", host,
 			"port", port)
 		p.injectMCPCredentials(r)
-		p.handleConnect(w, r)
+		p.handleConnect(w, r, start)
 		return
 	}
 
@@ -212,6 +213,8 @@ func lookupHostForURL(u *url.URL) string {
 
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	ctx, timer := withRequestTimer(r.Context())
+	r = r.WithContext(ctx)
 
 	// Extract host and infer port from scheme.
 	host := r.URL.Hostname()
@@ -320,6 +323,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			Denied:         denied,
 			DenyReason:     denyReason(denied, err),
 			Duration:       time.Since(start),
+			Timings:        timer.snapshot(),
 			RequestHeaders: p.logHeadersRedacted(r.Header, lookupHost),
 			RequestSize:    r.ContentLength,
 			ResponseSize:   -1,
@@ -365,7 +369,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	ex.wrapRequest(r)
 
 	// Create outgoing request
-	outReq, err := http.NewRequestWithContext(r.Context(), r.Method, outURL, r.Body)
+	outReq, err := http.NewRequestWithContext(timer.traceUpstream(ctx), r.Method, outURL, r.Body)
 	if err != nil {
 		ex.fail(err, http.StatusBadGateway)
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -411,6 +415,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		Host:            host,
 		Path:            r.URL.Path,
 		RequestType:     "http",
+		Timings:         timer.snapshot(),
 		RequestHeaders:  originalReqHeaders,
 		RequestBody:     reqBody,
 		RequestSize:     r.ContentLength,

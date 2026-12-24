@@ -369,12 +369,15 @@ func (p *Proxy) serveRouted(w http.ResponseWriter, req *http.Request, rt *route,
 		ex.wrapRequest(req)
 		defer ex.finish()
 	}
+	timer := requestTimerFrom(req.Context())
+	req = req.WithContext(timer.traceUpstream(req.Context()))
 	(&httputil.ReverseProxy{
 		Rewrite:        func(pr *httputil.ProxyRequest) { p.rewriteRouted(pr, rt, in, ex) },
 		Transport:      transport,
 		ModifyResponse: func(resp *http.Response) error { p.settleRouted(resp, in, ex); return nil },
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			ex.fail(err, http.StatusBadGateway)
+			in.log.Timings = timer.snapshot()
 			p.failRoute(w, rt, in, err)
 		},
 	}).ServeHTTP(w, req)
@@ -411,6 +414,7 @@ func (p *Proxy) settleRouted(resp *http.Response, in routedRequest, ex *exchange
 	data := in.log
 	data.Denied, data.DenyReason = p.applyResponsePolicies(in.ctxReq, req, resp, in.log.Host, in.lookupHost())
 	data.StatusCode = resp.StatusCode
+	data.Timings = requestTimerFrom(req.Context()).snapshot()
 	data.ResponseHeaders = resp.Header.Clone()
 	data.ResponseSize = resp.ContentLength
 	defer ex.wrapResponse(resp)

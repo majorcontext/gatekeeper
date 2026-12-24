@@ -8,6 +8,8 @@ Gatekeeper is pre-1.0. The configuration schema and credential source interface 
 
 ### Added
 
+- **The request log shows where the time went** (`proxy/timings.go`, `gatekeeper_logging.go`) — new fields `tunnel_setup_ms`, `credential_ms`, `upstream_connect_ms`, `upstream_reused` and `upstream_ttfb_ms`. Before, `duration_ms` could not show if a slow request waited for a token exchange, a new connection or the upstream. New API: `RequestLogData.Timings`, `RequestTimings`.
+
 - **A credential can apply to the pages of its own host** (`proxy/page_request.go`, `proxy/proxy.go`) — `allow_same_origin_pages: true` injects a static credential also into a request from a browser page of the same origin, and into an address that a person types. Requests from any other origin still get nothing. The default is `false`. New API: `Credential.AllowSameOriginPages`.
 
 ### Security

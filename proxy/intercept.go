@@ -13,6 +13,7 @@ import (
 	"net/http/httputil"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -169,7 +170,7 @@ func (p *Proxy) denyMisdirected(w http.ResponseWriter, r, req *http.Request, req
 	fmt.Fprintf(w, "%s: request host does not match the CONNECT target.\nHost: %s\n", p.brandName(), host)
 }
 
-func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Request, host string) {
+func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Request, host string, start time.Time) {
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {
 		http.Error(w, "hijacking not supported", http.StatusInternalServerError)
@@ -223,6 +224,8 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 			"subsystem", "proxy", "host", host, "error", err)
 		return
 	}
+	tunnelSetup := time.Since(start)
+	var firstRequest sync.Once
 	defer func() {
 		if !hijacked.Load() {
 			tlsClientConn.Close()
@@ -343,6 +346,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				Path:            req.URL.Path,
 				RequestType:     "connect",
 				StatusCode:      resp.StatusCode,
+				Timings:         requestTimerFrom(req.Context()).snapshot(),
 				RequestHeaders:  preHeaders,
 				ResponseHeaders: resp.Header.Clone(),
 				RequestBody:     reqBody,
@@ -421,6 +425,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				Denied:          denied,
 				DenyReason:      denyReason(denied, err),
 				Duration:        time.Since(reqStartFromContext(req.Context())),
+				Timings:         requestTimerFrom(req.Context()).snapshot(),
 				RequestHeaders:  preHeaders,
 				RequestSize:     req.ContentLength,
 				ResponseSize:    -1,
@@ -436,6 +441,11 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 	// Wrapping handler: policy checks and credential resolution before ReverseProxy.
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		reqStart := time.Now()
+		ctx, timer := withRequestTimer(req.Context())
+		firstRequest.Do(func() {
+			timer.update(func(rt *RequestTimings) { rt.TunnelSetup = tunnelSetup })
+		})
+		req = req.WithContext(ctx)
 
 		innerReqID := req.Header.Get("X-Request-Id")
 		if innerReqID == "" {
@@ -602,6 +612,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				Denied:         denied,
 				DenyReason:     denyReason(denied, credErr),
 				Duration:       time.Since(reqStart),
+				Timings:        timer.snapshot(),
 				RequestHeaders: p.logHeadersRedacted(req.Header, r.Host),
 				RequestSize:    req.ContentLength,
 				ResponseSize:   -1,
@@ -636,7 +647,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 		}
 
 		// Pass resolved credentials, start time, and captured body to Rewrite via context.
-		ctx := req.Context()
+		ctx = timer.traceUpstream(req.Context())
 		ctx = context.WithValue(ctx, interceptReqStartKey{}, reqStart)
 		ctx = context.WithValue(ctx, interceptCredsKey{}, resolved)
 		ctx = context.WithValue(ctx, interceptBundleResultKey{}, bundleResult.credentialInjectionResult)

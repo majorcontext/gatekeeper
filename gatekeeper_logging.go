@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"go.majorcontext.com/gatekeeper/proxy"
 
@@ -28,6 +29,7 @@ func (s *Server) installRequestLogger() {
 			slog.Float64("duration_ms", durationMS),
 			slog.String("proxy_type", data.RequestType),
 		}
+		attrs = append(attrs, timingAttrs(data.Timings)...)
 		if data.UpstreamAuthCode != "" {
 			attrs = append(attrs, slog.String("upstream_auth_code", data.UpstreamAuthCode))
 		}
@@ -236,4 +238,25 @@ func (s *Server) installPolicyLogger() {
 func (s *Server) installLoggers() {
 	s.installRequestLogger()
 	s.installPolicyLogger()
+}
+
+func timingAttrs(t proxy.RequestTimings) []slog.Attr {
+	var attrs []slog.Attr
+	for _, f := range []struct {
+		name string
+		d    time.Duration
+	}{
+		{"tunnel_setup_ms", t.TunnelSetup},
+		{"credential_ms", t.Credentials},
+		{"upstream_connect_ms", t.UpstreamConnect},
+		{"upstream_ttfb_ms", t.UpstreamFirstByte},
+	} {
+		if f.d > 0 {
+			attrs = append(attrs, slog.Float64(f.name, float64(f.d.Nanoseconds())/1e6))
+		}
+	}
+	if t.UpstreamConnect > 0 {
+		attrs = append(attrs, slog.Bool("upstream_reused", t.UpstreamReused))
+	}
+	return attrs
 }

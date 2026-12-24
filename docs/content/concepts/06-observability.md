@@ -54,6 +54,11 @@ Gatekeeper emits one wide structured log entry per request at completion. Each l
 | `http_status` | Response status code |
 | `upstream_auth_code` | Bounded `detail.code` or `error.code` identifier from an upstream 401 JSON response, when available |
 | `duration_ms` | Request duration in milliseconds |
+| `tunnel_setup_ms` | From the arrival of the `CONNECT` request to the end of the TLS handshake with the client. Only on the first request of an intercepted tunnel, and not part of `duration_ms`. |
+| `credential_ms` | Time to resolve the credentials, including a token exchange |
+| `upstream_connect_ms` | Time to get an upstream connection: close to zero for a reused one, otherwise the DNS lookup, the dial and the TLS handshake |
+| `upstream_reused` | Whether that connection had served a request before |
+| `upstream_ttfb_ms` | From getting the upstream connection to the first byte of the response |
 | `proxy_type` | Request classification (`http`, `connect`, `mcp`, `relay`, `postgres`) |
 | `credential_injected` | Whether any credential was injected |
 | `injected_headers` | Comma-separated list of injected header names |
@@ -70,6 +75,8 @@ Gatekeeper emits one wide structured log entry per request at completion. Each l
 | `run_id` | Per-run identifier (daemon mode) |
 | `user_id` | User ID from proxy auth username. When a token-exchange credential rule configures `bot_subject` (see [Token Exchange: Bot/service fallback](../guides/06-token-exchange.md#botservice-fallback)), a request using that sentinel value logs it here verbatim (e.g. `user_id="-"`) -- read that as "bot/service traffic," not a real per-user identity. |
 | `application_name` | Postgres connections only: the client's `application_name` startup parameter, sanitized and length-bounded. A correlation slug the client sets, not a trusted identity — see [Postgres Data Plane](./08-postgres-data-plane.md#tracing-a-connection-to-its-origin). Omitted when the client didn't set one. |
+
+The timing fields are on requests that go through the proxy (`http` and `connect`). A field is omitted when the request did not reach that step.
 
 Log level is determined by outcome: `ERROR` for server errors or transport failures, `WARN` for policy denials or client errors, `INFO` for successful requests.
 
