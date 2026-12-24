@@ -360,3 +360,26 @@ func TestLoadCredentials_CanceledContextFailsEvenWhenEveryFetchSucceeds(t *testi
 		t.Errorf("loadCredentials with a canceled context = %v, want context.Canceled", err)
 	}
 }
+
+func TestLoadCredentials_EmptyEnvironmentVariableIsNotRetried(t *testing.T) {
+	const name = "GK_TEST_EMPTY_CREDENTIAL"
+	cfg := &Config{Credentials: []CredentialConfig{{
+		Host: "api.example.com", Grant: "api", AllowInsecure: true, Source: SourceConfig{Type: "env", Var: name},
+	}}}
+	t.Setenv(name, "")
+	for _, wantRetries := range []int{0, 1} {
+		srv := newBareServer(t)
+		if err := srv.loadCredentials(context.Background(), cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(srv.pendingRefreshes); got != wantRetries {
+			t.Errorf("credentials to retry = %d, want %d", got, wantRetries)
+		}
+		rec := httptest.NewRecorder()
+		srv.proxy.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://api.example.com/", nil))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("status = %d, want 403", rec.Code)
+		}
+		os.Unsetenv(name)
+	}
+}
