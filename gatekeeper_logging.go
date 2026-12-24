@@ -66,6 +66,9 @@ func (s *Server) installRequestLogger() {
 		if data.InjectionOptOut {
 			attrs = append(attrs, slog.Bool("injection_opt_out", true))
 		}
+		if data.RouteUpstream != "" {
+			attrs = append(attrs, slog.String("route_upstream", data.RouteUpstream))
+		}
 		if data.Denied {
 			attrs = append(attrs, slog.Bool("denied", true))
 			attrs = append(attrs, slog.String("deny_reason", data.DenyReason))
@@ -167,6 +170,9 @@ func (s *Server) installRequestLogger() {
 				}
 				if data.InjectionOptOut {
 					spanAttrs = append(spanAttrs, attribute.Bool("injection_opt_out", true))
+				}
+				if data.RouteUpstream != "" {
+					spanAttrs = append(spanAttrs, attribute.String("route_upstream", data.RouteUpstream))
 				}
 				if data.Denied {
 					spanAttrs = append(spanAttrs, attribute.Bool("denied", true))

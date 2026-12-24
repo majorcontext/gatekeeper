@@ -75,7 +75,12 @@ func (p *Proxy) SetUpstreamCAs(pool *x509.CertPool) {
 	p.upstreamCAs = pool
 	transports := p.h2UpstreamTransports
 	p.h2UpstreamTransports = nil
+	routed := p.routeTransport
+	p.routeTransport = nil
 	p.mu.Unlock()
+	if routed != nil {
+		routed.CloseIdleConnections()
+	}
 	for _, transport := range transports {
 		// Existing tunnels retain their trust settings. Retired connections
 		// still in use are reclaimed by the transport's timeout once idle.
@@ -218,7 +223,7 @@ func (credential Credential) ValidateRequestPolicy() error {
 			}
 		}
 		for _, method := range credential.Match.Methods {
-			if method == "" || strings.IndexFunc(method, func(r rune) bool { return r < 'A' || r > 'Z' }) >= 0 {
+			if !validMatchMethod(method) {
 				return fmt.Errorf("credentials: host %q grant %q: match.methods entry %q must be upper-case letters", credential.Host, credential.Grant, method)
 			}
 		}
@@ -256,6 +261,10 @@ func (credential Credential) ValidateRequestPolicy() error {
 		}
 	}
 	return nil
+}
+
+func validMatchMethod(method string) bool {
+	return method != "" && strings.IndexFunc(method, func(r rune) bool { return r < 'A' || r > 'Z' }) < 0
 }
 
 // ValidateAgainst rejects a credential whose request match is identical to or fully covered by an earlier match.

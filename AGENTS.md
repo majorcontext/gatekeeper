@@ -15,6 +15,7 @@ Key capabilities:
 - **Single-port multiplexing** — When `postgres.port` equals `proxy.port` (same host), gatekeeper serves the HTTP/CONNECT and Postgres planes on one shared listener, classifying each connection by its first bytes; no config flag, the matching ports are the trigger
 - **MCP relay** — Forward Model Context Protocol requests with credential injection and SSE streaming
 - **Network policy** — Allow/deny traffic by host pattern
+- **Host routes** — Send selected requests for a host to another upstream that the operator runs, without the host's credentials
 - **LLM policy** — Evaluate Anthropic API responses against Keep policy rules
 - **Host gateway** — Route synthetic container hostnames to the actual host IP
 - **OpenTelemetry** — Distributed traces, request metrics, and slog-to-OTel logs bridge; configured entirely via standard `OTEL_*` environment variables
@@ -28,6 +29,7 @@ proxy/              Core TLS-intercepting proxy engine
   options.go          Set*/Add* configuration API (credentials, network policy, CA, loggers)
   inject.go           Credential lookup, per-request resolution, bundles, header injection
   injection_opt_out.go  Client opt-out from credential injection (";inject=off" proxy username suffix)
+  routes.go           Host routes: rule validation, request matching, forwarding to the route upstream
   serve.go            ServeHTTP entry point and plain-HTTP request handling
   auth.go             ProxyAuth (Basic Proxy-Authorization parsing), network policy checks, deny responses
   connect.go          CONNECT handling, tunnels, interception context keys

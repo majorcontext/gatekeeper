@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
@@ -17,6 +18,7 @@ type Config struct {
 	Proxy       ProxyConfig        `yaml:"proxy"`
 	TLS         TLSConfig          `yaml:"tls"`
 	Credentials []CredentialConfig `yaml:"credentials"`
+	Routes      []RouteConfig      `yaml:"routes,omitempty"`
 	Network     NetworkConfig      `yaml:"network"`
 	Log         LogConfig          `yaml:"log"`
 	Postgres    *PostgresConfig    `yaml:"postgres,omitempty"`
@@ -100,6 +102,15 @@ type CredentialConfig = proxy.Credential
 // MatchConfig is the request predicate type used by credentials.
 type MatchConfig = proxy.RequestMatch
 
+// RouteConfig is the YAML configuration form of proxy.Route.
+type RouteConfig struct {
+	proxy.Route `yaml:",inline"`
+
+	// UpstreamEnv names an environment variable holding Upstream, read once
+	// at startup. The route is off when the variable is unset or empty.
+	UpstreamEnv string `yaml:"upstream_env,omitempty"`
+}
+
 type SourceConfig = proxy.SourceConfig
 
 type PostgresCredentialConfig = proxy.PostgresCredentialConfig
@@ -172,6 +183,9 @@ func (c *Config) validate() error {
 	if err := c.Network.validate(); err != nil {
 		return err
 	}
+	if err := c.validateRoutes(); err != nil {
+		return err
+	}
 	for _, cred := range c.Credentials {
 		if strings.Contains(cred.Host, "*") {
 			if err := proxy.ValidateHostPattern(cred.Host); err != nil {
@@ -199,6 +213,57 @@ func (c *Config) validate() error {
 		}
 	}
 	return nil
+}
+
+// validateRoutes gives each upstream_env variable its own placeholder upstream,
+// so the result does not depend on the environment.
+func (c *Config) validateRoutes() error {
+	var fixed, all []proxy.Route
+	for i, r := range c.Routes {
+		switch {
+		case r.Host == "":
+			return fmt.Errorf("routes[%d]: host is required", i)
+		case r.Upstream != "" && r.UpstreamEnv != "":
+			return fmt.Errorf("routes: host %q: set 'upstream' or 'upstream_env', not both", r.Host)
+		case r.UpstreamEnv == "":
+			fixed = append(fixed, r.Route)
+		default:
+			r.Upstream = "https://upstream-env.invalid/" + url.PathEscape("$"+r.UpstreamEnv)
+		}
+		all = append(all, r.Route)
+	}
+	if err := proxy.ValidateRoutes(all); err != nil {
+		return err
+	}
+	return c.validateActiveRoutes(fixed)
+}
+
+func (c *Config) validateActiveRoutes(routes []proxy.Route) error {
+	if err := proxy.ValidateRoutes(routes); err != nil {
+		return err
+	}
+	if len(routes) > 0 && (c.TLS.CACert == "" || c.TLS.CAKey == "") {
+		return errors.New("routes require tls.ca_cert and tls.ca_key: without TLS interception gatekeeper cannot see the requests")
+	}
+	return nil
+}
+
+// resolveRoutes reads each upstream_env and returns the active routes, and the
+// routes that are off because their variable is unset or empty.
+func (c *Config) resolveRoutes() (active []proxy.Route, off []RouteConfig, err error) {
+	for _, r := range c.Routes {
+		if r.UpstreamEnv != "" {
+			if r.Upstream = os.Getenv(r.UpstreamEnv); r.Upstream == "" {
+				off = append(off, r)
+				continue
+			}
+			if err := proxy.ValidateRoutes([]proxy.Route{r.Route}); err != nil {
+				return nil, nil, fmt.Errorf("upstream_env %q: %w", r.UpstreamEnv, err)
+			}
+		}
+		active = append(active, r.Route)
+	}
+	return active, off, c.validateActiveRoutes(active)
 }
 
 // validateCredentialMatches validates request predicates and rejects covered

@@ -40,6 +40,7 @@
 - [MCP Relay Setup](./content/guides/16-mcp-relay.md) — configure the MCP relay end-to-end using the Go library
 - [Credential Caching, Refresh, and Invalidation](./content/guides/17-credential-lifecycle.md) — the full credential lifecycle from startup fetch through response-triggered eviction
 - [Keep Policy Scopes](./content/guides/18-keep-policy-scopes.md) — the http, mcp-<server>, and llm-gateway policy scopes and their denial logs
+- [Host Routes](./content/guides/19-host-routes.md) — send selected requests for a host to an upstream that you run
 
 ### Reference
 
