@@ -93,6 +93,7 @@ curl --cacert ca.crt https://api.github.com/user
 | `subject_from`       | One of         | --                                                     | Set to `proxy-auth` to extract subject from proxy auth username |
 | `subject_token_type` | No             | `urn:ietf:params:oauth:token-type:access_token`        | Token type URI for the subject token                     |
 | `resource`           | No             | --                                                     | Target resource URI sent to the STS                      |
+| `resource_path_segments` | No         | `0` (disabled)                                         | Number of leading request path segments to append to `resource` -- see [One token per resource](#one-token-per-resource) below |
 | `actor_token_from`   | No             | --                                                     | Set to `proxy-auth-password` to forward the proxy auth password as actor token |
 | `actor_token_type`   | No             | `urn:ietf:params:oauth:token-type:access_token`        | Token type URI for the actor token                       |
 | `bot_subject`        | No             | `""` (disabled)                                        | A sentinel subject value that falls through to the next credential rule instead of an STS exchange -- see [Bot/service fallback](#botservice-fallback) below |
@@ -145,6 +146,28 @@ HTTP_PROXY="http://-:proxy-token@127.0.0.1:9080"
 Set `static_fallback: explicit` when the static rule on the host is not a valid stand-in for the per-user credential, for example a per-user subscription rule beside a static API key. With no token from the exchange, gatekeeper then injects only a static credential whose header the client sent itself. With none, it answers `403` with `X-Gatekeeper-Blocked: credential-required` and a message naming the grant and host, and logs the denial with the request's `user_id`. A `404` from the STS ("no credential for this subject") is refused the same way, and the message ends with the STS's `error_description`.
 
 The sentinel subject is exactly what shows up as `user_id` on the [canonical log line](../concepts/06-observability.md#canonical-log-lines), since `user_id` is populated from the same proxy-auth username the resolver reads. That's a strict readability improvement over the empty-subject case: `user_id="-"` reads unambiguously as "bot/service traffic," where an absent `user_id` field (the empty-subject case) gives no positive signal at all.
+
+## One token per resource
+
+By default every request to a host sends the same `resource`, so the STS cannot tell which repository or tenant the request is for. `resource_path_segments` appends the leading path segments of the request to `resource`, so the STS can return a token that is limited to one of them:
+
+```yaml
+credentials:
+  - host: git.example.com
+    grant: git-user
+    source:
+      type: token-exchange
+      endpoint: https://sts.example.com/token
+      client_id: gk-client
+      client_secret_env: STS_CLIENT_SECRET
+      subject_from: proxy-auth
+      resource: https://git.example.com
+      resource_path_segments: 2
+```
+
+A request for `/acme/app.git/info/refs` then sends `resource=https://git.example.com/acme/app.git`. Gatekeeper caches one token for each subject and resource, so a token for one repository is never injected into a request for another. The STS decides what the path means. A path with fewer segments sends the segments it has.
+
+Gatekeeper refuses a path that a server can read in two ways: a `.` or `..` segment anywhere, and an empty segment or an escaped slash or backslash in the segments it sends.
 
 ## Several rules on one host
 

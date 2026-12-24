@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## Unreleased
+
+### Added
+
+- **A token exchange can ask for a token for one path of a host** (`credentialsource/tokenexchange.go`, `credentialsource/tokenexchange_resolver.go`, `proxy/proxy.go`) — `resource_path_segments: N` on a `token-exchange` source appends the first N path segments of the request to `resource` and to the token cache key, so an STS can return a token for one repository of a Git host. Before, every request to a host sent the same `resource`. Gatekeeper refuses a request whose path a server can read in two ways. The default, `0`, changes nothing. New API: `proxy.SourceConfig.ResourcePathSegments`, `credentialsource.TokenExchangeResolverConfig.ResourcePathSegments`.
+
 ## v0.44.0 — 2026-12-22
 
 ### Added

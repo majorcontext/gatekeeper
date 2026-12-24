@@ -887,7 +887,7 @@ func TestTokenExchange_UpstreamStatusAfterUnauthorized(t *testing.T) {
 	if _, err := src.Resolve(ctx, "alice", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	src.invalidateForStatus("alice", "", http.StatusUnauthorized)
+	src.invalidateForStatus(tokenCacheKey{subject: "alice"}, http.StatusUnauthorized)
 	if _, err := src.Resolve(ctx, "bob", "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -895,7 +895,7 @@ func TestTokenExchange_UpstreamStatusAfterUnauthorized(t *testing.T) {
 		t.Fatal(err)
 	}
 	src.invalidateCooldown = 0
-	src.invalidateForStatus("alice", "", http.StatusForbidden)
+	src.invalidateForStatus(tokenCacheKey{subject: "alice"}, http.StatusForbidden)
 	if _, err := src.Resolve(ctx, "alice", "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -907,7 +907,7 @@ func TestTokenExchange_UpstreamStatusAfterUnauthorized(t *testing.T) {
 func TestTokenExchangePendingUnauthorizedIsBounded(t *testing.T) {
 	src := NewTokenExchangeSource(TokenExchangeConfig{})
 	for i := 0; i < 4097; i++ {
-		src.invalidateForStatus(fmt.Sprint(i), "", http.StatusUnauthorized)
+		src.invalidateForStatus(tokenCacheKey{subject: fmt.Sprint(i)}, http.StatusUnauthorized)
 	}
 	if got := len(src.pendingUnauthorized); got > 4096 {
 		t.Fatalf("pending unauthorized entries = %d, want at most 4096", got)

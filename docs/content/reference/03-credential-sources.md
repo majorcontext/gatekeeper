@@ -483,6 +483,14 @@ Target resource URI included in the token exchange request.
 - **Required:** No
 - **Default:** —
 
+### resource_path_segments
+
+Number of leading path segments of the request to append to `resource`. The token cache then holds one entry for each subject, actor, and resulting resource. Requires `resource`. See [One token per resource](../guides/06-token-exchange.md#one-token-per-resource).
+
+- **Type:** `integer`
+- **Required:** No
+- **Default:** `0` (send `resource` as configured)
+
 ### actor_token_from
 
 Source for the optional RFC 8693 actor token.

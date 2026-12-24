@@ -107,6 +107,7 @@ type TokenExchangeSource struct {
 type tokenCacheKey struct {
 	subject string
 	actor   string
+	path    string
 }
 
 type cachedToken struct {
@@ -152,13 +153,13 @@ func NewTokenExchangeSource(cfg TokenExchangeConfig) *TokenExchangeSource {
 // When actorToken is non-empty, it is included as the actor_token parameter.
 // When requestID is non-empty, it is forwarded as X-Request-Id to the STS.
 func (s *TokenExchangeSource) Exchange(ctx context.Context, subjectToken, actorToken, requestID string) (*TokenExchangeResponse, error) {
-	return s.exchange(ctx, subjectToken, actorToken, requestID, false)
+	return s.exchange(ctx, tokenCacheKey{subject: subjectToken, actor: actorToken}, requestID, false)
 }
 
-func (s *TokenExchangeSource) exchange(ctx context.Context, subjectToken, actorToken, requestID string, upstreamUnauthorized bool) (*TokenExchangeResponse, error) {
+func (s *TokenExchangeSource) exchange(ctx context.Context, ck tokenCacheKey, requestID string, upstreamUnauthorized bool) (*TokenExchangeResponse, error) {
 	form := url.Values{
 		"grant_type":         {tokenExchangeGrantType},
-		"subject_token":      {subjectToken},
+		"subject_token":      {ck.subject},
 		"subject_token_type": {s.subjectTokenType},
 	}
 	if upstreamUnauthorized {
@@ -166,10 +167,10 @@ func (s *TokenExchangeSource) exchange(ctx context.Context, subjectToken, actorT
 		slog.InfoContext(ctx, "token exchange attempt after upstream rejection", "subsystem", "credentialsource", "upstream_status", 401)
 	}
 	if s.resource != "" {
-		form.Set("resource", s.resource)
+		form.Set("resource", resourceAt(s.resource, ck.path))
 	}
-	if actorToken != "" {
-		form.Set("actor_token", actorToken)
+	if ck.actor != "" {
+		form.Set("actor_token", ck.actor)
 		form.Set("actor_token_type", s.actorTokenType)
 	}
 
@@ -226,6 +227,35 @@ func (s *TokenExchangeSource) exchange(ctx context.Context, subjectToken, actorT
 	result.Upgrade = parseUpgradeHint(wire.Upgrade)
 
 	return &result, nil
+}
+
+func resourceAt(resource, path string) string {
+	if path == "" {
+		return resource
+	}
+	return strings.TrimSuffix(resource, "/") + path
+}
+
+// leadingSegments returns the first n segments of the escaped path of u. It
+// refuses a path that a server can read as another one, so the STS never
+// decides on a resource that the request does not reach.
+func leadingSegments(u *url.URL, n int) (string, error) {
+	for _, segment := range strings.Split(u.Path, "/") {
+		if segment == "." || segment == ".." {
+			return "", errors.New("request path has a dot segment")
+		}
+	}
+	segments := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
+	if len(segments) > n {
+		segments = segments[:n]
+	}
+	for i, segment := range segments {
+		decoded, err := url.PathUnescape(segment)
+		if err != nil || strings.ContainsAny(decoded, `/\`) || segment == "" && i < len(segments)-1 {
+			return "", errors.New("request path has an ambiguous segment")
+		}
+	}
+	return "/" + strings.Join(segments, "/"), nil
 }
 
 // parseDecline returns the decline that an RFC 6749 §5.2 error body carries,
@@ -341,12 +371,10 @@ const maxPendingUnauthorized = 4096
 // cached — it still bars any in-flight exchange from caching a result that
 // predates it.
 func (s *TokenExchangeSource) Invalidate(subjectToken, actorToken string) {
-	s.invalidateForStatus(subjectToken, actorToken, 0)
+	s.invalidateForStatus(tokenCacheKey{subject: subjectToken, actor: actorToken}, 0)
 }
 
-func (s *TokenExchangeSource) invalidateForStatus(subjectToken, actorToken string, status int) {
-	ck := tokenCacheKey{subject: subjectToken, actor: actorToken}
-
+func (s *TokenExchangeSource) invalidateForStatus(ck tokenCacheKey, status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -392,8 +420,11 @@ func (s *TokenExchangeSource) Resolve(ctx context.Context, subjectToken, actorTo
 // and included in the cache key. When requestID is non-empty, it is forwarded
 // as X-Request-Id to the STS for cross-service correlation.
 func (s *TokenExchangeSource) ResolveToken(ctx context.Context, subjectToken, actorToken, requestID string) (ExchangedToken, error) {
-	ck := tokenCacheKey{subject: subjectToken, actor: actorToken}
-	sfKey := fmt.Sprintf("%q\x00%q", subjectToken, actorToken)
+	return s.resolveKey(ctx, tokenCacheKey{subject: subjectToken, actor: actorToken}, requestID)
+}
+
+func (s *TokenExchangeSource) resolveKey(ctx context.Context, ck tokenCacheKey, requestID string) (ExchangedToken, error) {
+	sfKey := fmt.Sprintf("%q", ck)
 
 	s.mu.Lock()
 	if cached, ok := s.cache[ck]; ok && time.Now().Before(cached.expiresAt) {
@@ -420,7 +451,7 @@ func (s *TokenExchangeSource) ResolveToken(ctx context.Context, subjectToken, ac
 		//
 		// The winning goroutine's requestID is forwarded to the STS call.
 		// Callers coalesced by singleflight do not each get a correlated STS entry.
-		result, err := s.exchange(context.WithoutCancel(ctx), subjectToken, actorToken, requestID, upstreamUnauthorized)
+		result, err := s.exchange(context.WithoutCancel(ctx), ck, requestID, upstreamUnauthorized)
 		var entry cachedToken
 		var declined *TokenExchangeDeclined
 		switch {

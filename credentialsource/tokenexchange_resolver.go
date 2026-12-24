@@ -33,10 +33,13 @@ type TokenExchangeResolverConfig struct {
 	SubjectFrom    string
 	ActorTokenFrom string
 	BotSubject     string
-	Grant          string
-	Header         string
-	Prefix         string
-	Format         string
+	// ResourcePathSegments appends that many leading path segments of the
+	// request to Resource and to the cache key. Zero sends Resource as is.
+	ResourcePathSegments int
+	Grant                string
+	Header               string
+	Prefix               string
+	Format               string
 
 	// ProxyAuth returns the user and password of the request's proxy
 	// authentication, or empty strings when it has none. Nil means no
@@ -100,11 +103,20 @@ func TokenExchangeResolver(cfg TokenExchangeResolverConfig) HeaderResolver {
 			return nil, nil
 		}
 
-		token, err := src.ResolveToken(ctx, subject, actorToken, cfg.RequestID(ctx))
+		ck := tokenCacheKey{subject: subject, actor: actorToken}
+		if cfg.ResourcePathSegments > 0 {
+			path, err := leadingSegments(innerReq.URL, cfg.ResourcePathSegments)
+			if err != nil {
+				return nil, fmt.Errorf("resource_path_segments: %w", err)
+			}
+			ck.path = path
+		}
+
+		token, err := src.resolveKey(ctx, ck, cfg.RequestID(ctx))
 		// Destination rejection means the credential behind the exchange
 		// rotated, or a grant changed since a decline; the source rate-limits
 		// eviction.
-		invalidate := func() { src.Invalidate(subject, actorToken) }
+		invalidate := func() { src.invalidateForStatus(ck, 0) }
 		var declined *TokenExchangeDeclined
 		if errors.As(err, &declined) {
 			return nil, &TokenExchangeDeclined{Upgrade: declined.Upgrade, Invalidate: invalidate}
@@ -118,7 +130,7 @@ func TokenExchangeResolver(cfg TokenExchangeResolverConfig) HeaderResolver {
 			Value:                cfg.AuthValue(token.AccessToken, cfg.Prefix, cfg.Format),
 			Grant:                cfg.Grant,
 			Invalidate:           invalidate,
-			InvalidateWithStatus: func(status int) { src.invalidateForStatus(subject, actorToken, status) },
+			InvalidateWithStatus: func(status int) { src.invalidateForStatus(ck, status) },
 			Upgrade:              token.Upgrade,
 		}}, nil
 	}
