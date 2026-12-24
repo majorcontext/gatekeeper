@@ -74,7 +74,11 @@ func TestDefaultUserPostgresAsksForNoPassword(t *testing.T) {
 	if err := p.SetDefaultUser("box"); err != nil {
 		t.Fatal(err)
 	}
-	p.SetPostgresResolver(host, NewStaticPostgresResolver("real-password"))
+	p.SetContextResolver(func(token string) (*RunContextData, bool) {
+		rc := &RunContextData{RunID: "run-1", postgresResolvers: []postgresResolverEntry{{Pattern: host, Resolver: NewStaticPostgresResolver("real-password")}}}
+		return rc, token == "run-token"
+	})
+	next := captureLog(t, p)
 	srv := newTestPostgresListener(t, p)
 	srv.dialUpstream = func(context.Context, string) (string, error) { return fake.addr, nil }
 
@@ -84,9 +88,12 @@ func TestDefaultUserPostgresAsksForNoPassword(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close(context.Background())
 			if _, err := conn.Exec(context.Background(), "SELECT 1").ReadAll(); err != nil {
 				t.Error(err)
+			}
+			conn.Close(context.Background())
+			if got := next().RunID; got != "run-1" {
+				t.Errorf("run ID = %q, want run-1", got)
 			}
 		})
 	}

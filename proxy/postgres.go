@@ -767,12 +767,14 @@ func (s *PostgresServer) handleConn(conn net.Conn) {
 	s.serveAuthenticated(ctx, tlsConn, backend, rc, sniHost, user, database, forwardParams)
 }
 
-// logIn asks the client for the run token and validates it. It asks for no
-// password when the proxy has a default user, because a client without one
-// cannot answer.
+// logIn validates the run token. It asks the client for no password when the
+// proxy has a default user, because a client without one cannot answer.
 func (s *PostgresServer) logIn(backend *pgproto3.Backend, clientAddr, sniHost string) (rc *RunContextData, ok bool) {
 	if s.proxy.defaultUser != "" {
-		return nil, true
+		if rc, ok = s.authenticate(s.proxy.authToken); !ok {
+			sendPGError(backend, "28P01", "password authentication failed")
+		}
+		return rc, ok
 	}
 
 	// Demand a cleartext password — the run token. It is only ever read inside
