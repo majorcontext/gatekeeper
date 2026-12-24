@@ -34,7 +34,10 @@ type route struct {
 	upstream *url.URL
 }
 
-var errAmbiguousPath = errors.New("request path is ambiguous")
+var (
+	errAmbiguousPath = errors.New("request path is ambiguous")
+	errPageRequest   = errors.New("a browser page cannot use it")
+)
 
 // ValidateRoutes reports the first rule that SetRoutes would refuse.
 func ValidateRoutes(routes []Route) error {
@@ -325,12 +328,15 @@ func setsRouteHeader(name string) bool {
 }
 
 func (p *Proxy) handleRoute(w http.ResponseWriter, ctxReq, req *http.Request, base RequestLogData, scheme string, port int, start time.Time) bool {
-	if injectionOptedOut(ctxReq) {
+	if injectionOptedOut(ctxReq) && p.allowInjectionOptOut && len(p.sameOriginPageCredentials(ctxReq, net.JoinHostPort(base.Host, strconv.Itoa(port)))) == 0 {
 		return false
 	}
 	rt, err := p.routeFor(req, base.Host, req.URL)
 	if rt == nil && err == nil {
 		return false
+	}
+	if err == nil && injectionOptedOut(ctxReq) {
+		err = errPageRequest
 	}
 	in := routedRequest{ctxReq: ctxReq, scheme: lowerASCII(scheme), port: strconv.Itoa(port), start: start, log: base}
 	p.stripSubjectHeaders(ctxReq, req, in.lookupHost())

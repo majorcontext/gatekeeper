@@ -490,10 +490,16 @@ func getRunContext(r *http.Request) *RunContextData {
 // header and whose credentials do not answer that header has the header
 // removed, so the selecting placeholder never reaches upstream.
 func (p *Proxy) getCredentialsForRequest(ctxReq, innerReq *http.Request, host, path string) (resolvedCredentials, error) {
-	if injectionOptedOut(ctxReq) {
+	var resolved resolvedCredentials
+	var err error
+	switch {
+	case fromSameOriginPage(ctxReq):
+		resolved.creds = p.sameOriginPageCredentials(ctxReq, host)
+	case injectionOptedOut(ctxReq):
 		return resolvedCredentials{}, nil
+	default:
+		resolved, err = p.resolveCredentialsForRequest(ctxReq, innerReq, host, path)
 	}
-	resolved, err := p.resolveCredentialsForRequest(ctxReq, innerReq, host, path)
 	if err != nil {
 		return resolved, err
 	}

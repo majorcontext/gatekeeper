@@ -205,6 +205,9 @@ func (credential Credential) ValidateRequestPolicy() error {
 	if credential.Postgres != nil && (credential.Match != nil || len(credential.AddHeaders) > 0 || len(credential.RemoveHeaders) > 0) {
 		return fmt.Errorf("credentials: host %q grant %q: match and header transforms do not apply to postgres credentials", credential.Host, credential.Grant)
 	}
+	if credential.AllowSameOriginPages && (credential.Match != nil || credential.Resolver != nil || credential.Postgres != nil || credential.Source.Type == "token-exchange") {
+		return fmt.Errorf("credentials: host %q grant %q: allow_same_origin_pages applies only to a static credential without match", credential.Host, credential.Grant)
+	}
 	for _, header := range []string{credential.Header, credential.Name} {
 		if header != "" && !httpguts.ValidHeaderFieldName(header) {
 			return fmt.Errorf("credentials: host %q grant %q: invalid header name %q", credential.Host, credential.Grant, header)

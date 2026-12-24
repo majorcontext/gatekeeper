@@ -24,7 +24,9 @@ func TestRequestLogUpstreamAuthCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.installRequestLogger()
-	s.proxy.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/relay/test/", nil))
+	relayReq := httptest.NewRequest("GET", "/relay/test/", nil)
+	relayReq.Host = "localhost"
+	s.proxy.ServeHTTP(httptest.NewRecorder(), relayReq)
 	if !strings.Contains(logs.String(), `"upstream_auth_code":"token_expired"`) {
 		t.Fatalf("canonical log missing code: %s", logs.String())
 	}

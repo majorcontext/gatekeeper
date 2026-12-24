@@ -733,6 +733,7 @@ func TestRelay_CrossHostRedirectNotFollowed(t *testing.T) {
 	p.SetInsecureCredentialWithGrant("127.0.0.1", "x-api-key", "sk-secret", "api")
 
 	req := httptest.NewRequest("GET", "/relay/api/v1", nil)
+	req.Host = "localhost"
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, req)
 
@@ -766,6 +767,7 @@ func TestRelay_ResolverSeesTargetURL(t *testing.T) {
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/relay/git/acme/one.git/info/refs", nil)
+	req.Host = "localhost"
 	req.Header.Set("X-Subject", "alice")
 	p.ServeHTTP(httptest.NewRecorder(), req)
 	if path != "/base/acme/one.git/info/refs" || leaked != "" {

@@ -19,6 +19,7 @@ const (
 	requestIDKey
 	userIDKey
 	injectionOptOutKey
+	sameOriginPageKey
 )
 
 // newRequestID generates a TypeID with prefix "req" (e.g., "req_01h455vb4pex5vsknk084sn02q").
@@ -205,6 +206,9 @@ type Credential struct {
 	// AlwaysInject injects this credential on every matching request, even when
 	// the client's own headers select a different credential on the host.
 	AlwaysInject bool `yaml:"always_inject,omitempty"`
+	// AllowSameOriginPages injects this credential also into a request that a
+	// browser page makes to its own origin.
+	AllowSameOriginPages bool `yaml:"allow_same_origin_pages,omitempty"`
 	// Resolver provides a runtime credential instead of a Source value.
 	Resolver CredentialResolver `yaml:"-"`
 	// Unavailable marks a placeholder for a credential whose source has not

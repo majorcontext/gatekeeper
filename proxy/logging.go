@@ -153,7 +153,7 @@ func (p *Proxy) logRequest(ctxReq *http.Request, data RequestLogData) {
 		if uid := userIDFromContext(ctxReq.Context()); uid != "" {
 			data.UserID = uid
 		}
-		data.InjectionOptOut = injectionOptedOut(ctxReq)
+		data.InjectionOptOut = injectionOptedOut(ctxReq) && len(data.InjectedHeaders) == 0
 		data.Ctx = ctxReq.Context()
 		if data.RequestID == "" {
 			data.RequestID = RequestIDFromContext(ctxReq.Context())

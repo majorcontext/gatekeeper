@@ -4,6 +4,16 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## Unreleased
+
+### Added
+
+- **A credential can apply to the pages of its own host** (`proxy/page_request.go`, `proxy/proxy.go`) — `allow_same_origin_pages: true` injects a static credential also into a request from a browser page of the same origin, and into an address that a person types. Requests from any other origin still get nothing. The default is `false`. New API: `Credential.AllowSameOriginPages`.
+
+### Security
+
+- **A request that a browser page makes gets no credential** (`proxy/page_request.go`) — Gatekeeper injected credentials into every request to a matching host, so a page in a browser behind the proxy could send requests with them and read the responses of a host that allows cross-origin reads. A request with a `Sec-Fetch-Site` or `Origin` header now goes upstream unchanged, with `injection_opt_out=true` in the request log. It never goes to the upstream of a host route, because a route can forward the proxy login. **Breaking:** a client that sets one of these headers itself no longer gets a credential. `/relay/`, `/mcp/` and `/_aws/credentials` answer such a request, and a `GET` whose `Host` is a public DNS name, with `403` and `X-Gatekeeper-Blocked: browser-request`; the paths that carry a run token are unchanged.
+
 ## v0.46.0 — 2026-12-24
 
 ### Added

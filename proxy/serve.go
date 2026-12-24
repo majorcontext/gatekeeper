@@ -31,6 +31,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// enforces authToken itself (see rejectMismatchedAuth) — and relays only
 	// forward to pre-configured URLs, not arbitrary hosts.
 	if len(p.relays) > 0 && r.URL.Host == "" && strings.HasPrefix(r.URL.Path, "/relay/") {
+		if p.refusesPage(w, r) {
+			return
+		}
 		p.handleRelay(w, r)
 		return
 	}
@@ -113,12 +116,18 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Handle AWS credential endpoint
 	if awsH := p.getAWSHandlerForRequest(r); awsH != nil && strings.HasPrefix(r.URL.Path, "/_aws/credentials") {
+		if p.refusesPage(w, r) {
+			return
+		}
 		awsH.ServeHTTP(w, r)
 		return
 	}
 
 	// Handle MCP relay endpoint
 	if strings.HasPrefix(r.URL.Path, "/mcp/") {
+		if p.refusesPage(w, r) {
+			return
+		}
 		p.handleMCPRelay(w, r)
 		return
 	}
@@ -130,6 +139,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		r = r.WithContext(withInjectionOptOut(r.Context()))
 	}
+	r = withoutPageInjection(r, r)
 
 	// Log the proxied request
 	if r.Method == http.MethodConnect {

@@ -328,7 +328,11 @@ func TestUserinfoUpstreamAuthCodeSuppressed(t *testing.T) {
 			} else if path == "http" {
 				requestPath = u.String()
 			}
-			p.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", requestPath, nil))
+			req := httptest.NewRequest("GET", requestPath, nil)
+			if path != "http" {
+				req.Host = "localhost"
+			}
+			p.ServeHTTP(httptest.NewRecorder(), req)
 			if path != "http" && !<-seen {
 				t.Fatal("upstream did not receive expected Basic credentials")
 			}
@@ -410,7 +414,11 @@ func TestQueryCredentialUpstreamAuthCodeSuppressed(t *testing.T) {
 					p.SetMCPServers([]MCPServerConfig{{Name: "test", URL: backendURL}})
 					target = "/mcp/test/resource?api_key=secret_token"
 				}
-				p.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", target, nil))
+				req := httptest.NewRequest("GET", target, nil)
+				if path != "http" {
+					req.Host = "localhost"
+				}
+				p.ServeHTTP(httptest.NewRecorder(), req)
 			}
 			if got := <-seen; got != "secret_token" {
 				t.Fatal("upstream query did not carry credential")

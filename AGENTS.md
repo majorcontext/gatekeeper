@@ -30,6 +30,7 @@ proxy/              Core TLS-intercepting proxy engine
   inject.go           Credential lookup, per-request resolution, bundles, header injection
   injection_opt_out.go  Client opt-out from credential injection (";inject=off" proxy username suffix)
   routes.go           Host routes: rule validation, request matching, forwarding to the route upstream
+  page_request.go     Requests made by a browser page: no injection, refused on proxy endpoints
   serve.go            ServeHTTP entry point and plain-HTTP request handling
   auth.go             ProxyAuth (Basic Proxy-Authorization parsing), network policy checks, deny responses
   connect.go          CONNECT handling, tunnels, interception context keys
