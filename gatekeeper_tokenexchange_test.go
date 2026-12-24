@@ -1049,7 +1049,9 @@ func TestResourcePathSegments(t *testing.T) {
 		{name: "dot segment", path: "/acme/one.git/../two.git/info/refs", refused: true},
 		{name: "escaped dot segment", path: "/acme/one.git/%2e%2e/two.git", refused: true},
 		{name: "escaped slash", path: "/acme%2Fone.git/info", refused: true},
-		{name: "empty segment", path: "//acme/one.git", refused: true},
+		{name: "trailing slash", path: "/login/", resource: "https://git.example.com/login", cached: true},
+		{name: "empty first segment", path: "//acme/one.git", refused: true},
+		{name: "empty last sent segment", path: "/acme//one.git", refused: true},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "https://git.example.com"+tt.path, nil)
 		req.Header.Set("X-Subject", "alice")

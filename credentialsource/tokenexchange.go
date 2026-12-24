@@ -246,12 +246,15 @@ func leadingSegments(u *url.URL, n int) (string, error) {
 		}
 	}
 	segments := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
+	if last := len(segments) - 1; segments[last] == "" {
+		segments = segments[:last]
+	}
 	if len(segments) > n {
 		segments = segments[:n]
 	}
-	for i, segment := range segments {
+	for _, segment := range segments {
 		decoded, err := url.PathUnescape(segment)
-		if err != nil || strings.ContainsAny(decoded, `/\`) || segment == "" && i < len(segments)-1 {
+		if err != nil || strings.ContainsAny(decoded, `/\`) || segment == "" {
 			return "", errors.New("request path has an ambiguous segment")
 		}
 	}
@@ -360,6 +363,9 @@ const maxTokenTTL = time.Minute
 const defaultInvalidateCooldown = 10 * time.Second
 
 const maxPendingUnauthorized = 4096
+
+// maxCachedTokens bounds a cache whose keys can hold client-chosen paths.
+const maxCachedTokens = 4096
 
 // Invalidate drops the cached token for the given subject and actor, so the
 // next Resolve performs a fresh exchange. Callers invoke it when the
@@ -483,6 +489,12 @@ func (s *TokenExchangeSource) resolveKey(ctx context.Context, ck tokenCacheKey, 
 		// cleared. The caller still gets this token; only the caching is skipped.
 		entry.expiresAt = now.Add(ttl)
 		if s.cacheGen == gen {
+			if len(s.cache) >= maxCachedTokens {
+				for key := range s.cache {
+					delete(s.cache, key)
+					break
+				}
+			}
 			s.cache[ck] = entry
 		}
 		s.mu.Unlock()

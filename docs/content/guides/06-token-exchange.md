@@ -165,7 +165,7 @@ credentials:
       resource_path_segments: 2
 ```
 
-A request for `/acme/app.git/info/refs` then sends `resource=https://git.example.com/acme/app.git`. Gatekeeper caches one token for each subject and resource, so a token for one repository is never injected into a request for another. The STS decides what the path means. A path with fewer segments sends the segments it has.
+A request for `/acme/app.git/info/refs` then sends `resource=https://git.example.com/acme/app.git`. Gatekeeper caches one token for each subject and resource, so a token for one repository is never injected into a request for another. The STS decides what the path means. A path with fewer segments sends the segments it has, without a trailing slash. On a relay request the path is that of the relay target.
 
 Gatekeeper refuses a path that a server can read in two ways: a `.` or `..` segment anywhere, and an empty segment or an escaped slash or backslash in the segments it sends.
 
