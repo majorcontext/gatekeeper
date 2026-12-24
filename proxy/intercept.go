@@ -170,7 +170,7 @@ func (p *Proxy) denyMisdirected(w http.ResponseWriter, r, req *http.Request, req
 	fmt.Fprintf(w, "%s: request host does not match the CONNECT target.\nHost: %s\n", p.brandName(), host)
 }
 
-func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Request, host string, start time.Time) {
+func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Request, host string, arrived time.Time) {
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {
 		http.Error(w, "hijacking not supported", http.StatusInternalServerError)
@@ -224,7 +224,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 			"subsystem", "proxy", "host", host, "error", err)
 		return
 	}
-	tunnelSetup := time.Since(start)
+	tunnelSetup := time.Since(arrived)
 	var firstRequest sync.Once
 	defer func() {
 		if !hijacked.Load() {

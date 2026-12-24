@@ -14,7 +14,7 @@ import (
 
 // ServeHTTP handles proxy requests.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	start := time.Now()
+	arrived := time.Now()
 	// Assign a request ID: use X-Request-Id from the caller if present, otherwise generate one.
 	reqID := r.Header.Get("X-Request-Id")
 	if reqID == "" {
@@ -151,7 +151,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"host", host,
 			"port", port)
 		p.injectMCPCredentials(r)
-		p.handleConnect(w, r, start)
+		p.handleConnect(w, r, arrived)
 		return
 	}
 

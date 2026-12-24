@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request, start time.Time) {
+func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request, arrived time.Time) {
 	// Extract host and port for network policy check
 	host, portStr, err := net.SplitHostPort(r.Host)
 	if err != nil {
@@ -25,6 +25,8 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request, start time
 		http.Error(w, "invalid port", http.StatusBadRequest)
 		return
 	}
+
+	start := time.Now()
 
 	// Check network policy before establishing tunnel
 	if !p.checkNetworkPolicyForRequest(r, host, port, "CONNECT", "") {
@@ -67,7 +69,7 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request, start time
 	// Applications with certificate pinning may fail. This is expected behavior since
 	// observability requires seeing all traffic.
 	if p.ca != nil {
-		p.handleConnectWithInterception(w, r, host, start)
+		p.handleConnectWithInterception(w, r, host, arrived)
 		return
 	}
 
