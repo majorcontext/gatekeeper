@@ -3,6 +3,7 @@ package proxy
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"net/http"
 	"time"
 
@@ -47,7 +48,19 @@ func (p *Proxy) getH2UpstreamTransportFor(rc *RunContextData) (*http.Transport, 
 	if transport := p.h2UpstreamTransports[key]; transport != nil {
 		return transport, nil
 	}
-	transport = newUpstreamTransport(p.upstreamCAs)
+	transport, err := newH2UpstreamTransport(p.upstreamCAs)
+	if err != nil {
+		return nil, err
+	}
+	if p.h2UpstreamTransports == nil {
+		p.h2UpstreamTransports = make(map[poolKey]*http.Transport)
+	}
+	p.h2UpstreamTransports[key] = transport
+	return transport, nil
+}
+
+func newH2UpstreamTransport(rootCAs *x509.CertPool) (*http.Transport, error) {
+	transport := newUpstreamTransport(rootCAs)
 	transport.ForceAttemptHTTP2 = true
 	transport.ResponseHeaderTimeout = 0
 	h2Transport, err := http2.ConfigureTransports(transport)
@@ -56,10 +69,23 @@ func (p *Proxy) getH2UpstreamTransportFor(rc *RunContextData) (*http.Transport, 
 	}
 	h2Transport.ReadIdleTimeout = 30 * time.Second
 	h2Transport.PingTimeout = 15 * time.Second
-	if p.h2UpstreamTransports == nil {
-		p.h2UpstreamTransports = make(map[poolKey]*http.Transport)
+	return transport, nil
+}
+
+// getRouteTransport returns the pool for route upstreams. The operator chose
+// those addresses, so the dial guard for client-chosen ones does not apply.
+func (p *Proxy) getRouteTransport() (*http.Transport, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.routeTransport != nil {
+		return p.routeTransport, nil
 	}
-	p.h2UpstreamTransports[key] = transport
+	transport, err := newH2UpstreamTransport(p.upstreamCAs)
+	if err != nil {
+		return nil, err
+	}
+	transport.DialContext = (&net.Dialer{Timeout: upstreamDialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	p.routeTransport = transport
 	return transport, nil
 }
 
@@ -73,6 +99,9 @@ func (p *Proxy) CloseIdleConnections() {
 	}
 	for _, transport := range p.guardedHTTPTransports {
 		transports = append(transports, transport)
+	}
+	if p.routeTransport != nil {
+		transports = append(transports, p.routeTransport)
 	}
 	p.mu.RUnlock()
 	for _, transport := range transports {

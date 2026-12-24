@@ -73,6 +73,19 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(p.routesForHost(host)) > 0 && !injectionOptedOut(r) {
+		p.refuseRoute(w, r, RequestLogData{
+			Method:       r.Method,
+			URL:          r.Host,
+			Host:         host,
+			RequestType:  "connect",
+			RequestSize:  -1,
+			ResponseSize: -1,
+			ClientAddr:   r.RemoteAddr,
+		}, start, host, "TLS interception is off")
+		return
+	}
+
 	// Without TLS interception, per-path rules cannot be enforced on HTTPS
 	// traffic — only host-level allow/deny applies. Warn if rules exist.
 	if p.hasPathRulesForHost(r, host, port) {

@@ -58,6 +58,7 @@ Gatekeeper emits one wide structured log entry per request at completion. Each l
 | `credential_injected` | Whether any credential was injected |
 | `injected_headers` | Comma-separated list of injected header names |
 | `grants` | Comma-separated list of grant names used |
+| `route_upstream` | Host of the upstream that a [host route](../guides/19-host-routes.md) sent the request to |
 | `denied` | Whether the request was denied by policy |
 | `deny_reason` | Denial reason (e.g., `Host not in allow list: example.com`) |
 | `would_deny_reason` | Postgres connections only: why a `log_only` [branch role rule](./08-postgres-data-plane.md#limiting-roles-by-branch) would have refused the connection. |

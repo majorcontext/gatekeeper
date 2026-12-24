@@ -1,0 +1,103 @@
+package gatekeeper
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"go.majorcontext.com/gatekeeper/proxy"
+)
+
+func TestConfigRoutesValidation(t *testing.T) {
+	const tls = "tls: {ca_cert: ca.crt, ca_key: ca.key}\n"
+	const a, up = "host: api.example.com", "upstream: https://relay.example.com/some/prefix"
+	rows := []struct {
+		name, yaml, wantErr string
+	}{
+		{"methods and paths", tls + "routes: [{" + a + ", except_methods: [GET, HEAD], " + up + "}, {" + a + ", paths: [/graphql], " + up + "}]", ""},
+		{"disjoint paths to two upstreams", tls + "routes: [{" + a + ", paths: [/a], " + up + "}, {" + a + ", paths: [/b], upstream: 'http://relay.internal:8080'}]", ""},
+		{"no CA", "routes: [{" + a + ", " + up + "}]", "routes require tls.ca_cert and tls.ca_key"},
+		{"no host", tls + "routes: [{" + up + "}]", "host is required"},
+		{"wildcard host", tls + "routes: [{host: '*.example.com', " + up + "}]", "one exact host name"},
+		{"host with a port", tls + "routes: [{host: 'api.example.com:443', " + up + "}]", "without a port"},
+		{"no upstream", tls + "routes: [{" + a + "}]", "upstream is required"},
+		{"relative upstream", tls + "routes: [{" + a + ", upstream: relay.example.com}]", "absolute http:// or https://"},
+		{"upstream with a password", tls + "routes: [{" + a + ", upstream: 'https://u:hunter2@relay.example.com'}]", "username or password"},
+		{"upstream with a query", tls + "routes: [{" + a + ", upstream: 'https://relay.example.com/?a=b'}]", "query"},
+		{"upstream is the routed host", tls + "routes: [{" + a + ", upstream: 'https://API.example.com/x'}]", "is a routed host"},
+		{"lower-case method", tls + "routes: [{" + a + ", except_methods: [get], " + up + "}]", "upper-case"},
+		{"encoded path", tls + "routes: [{" + a + ", paths: [/%67raphql], " + up + "}]", "plain path prefix"},
+		{"root path", tls + "routes: [{" + a + ", paths: [/], " + up + "}]", "plain path prefix"},
+		{"duplicate", tls + "routes: [{" + a + ", " + up + "}, {host: API.example.com, " + up + "}]", "already matches"},
+		{"covered path", tls + "routes: [{" + a + ", paths: [/graphql], " + up + "}, {" + a + ", paths: [/GraphQL/v2], " + up + "}]", "already matches"},
+		{"overlap with another upstream", tls + "routes: [{" + a + ", except_methods: [GET], " + up + "}, {" + a + ", paths: [/graphql], upstream: 'https://other.example.com'}]", "differ in upstream"},
+		{"overlap with other auth", tls + "routes: [{" + a + ", except_methods: [GET], " + up + "}, {" + a + ", paths: [/graphql], " + up + ", forward_proxy_auth: true}]", "forward_proxy_auth"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			_, err := ParseConfig([]byte(row.yaml))
+			if row.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), row.wantErr) {
+				t.Fatalf("error = %v, want it to contain %q", err, row.wantErr)
+			}
+			if strings.Contains(err.Error(), "hunter2") {
+				t.Errorf("error leaks the password: %v", err)
+			}
+		})
+	}
+}
+
+func TestConfiguredRouteServesAndLogs(t *testing.T) {
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, pass, _ := r.BasicAuth(); pass != "proxy-password" {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer relay.Close()
+	dir := t.TempDir()
+	if _, err := proxy.NewCA(dir); err != nil {
+		t.Fatal(err)
+	}
+	var logs syncLogBuffer
+	cfg := &Config{
+		Proxy:  ProxyConfig{Host: "127.0.0.1", AuthToken: "proxy-password"},
+		TLS:    TLSConfig{CACert: dir + "/ca.crt", CAKey: dir + "/ca.key"},
+		Routes: []RouteConfig{{Host: "api.example.com", Upstream: relay.URL + "/secret-prefix", ForwardProxyAuth: true}},
+	}
+	srv, err := New(context.Background(), cfg, Options{Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = srv.Start(ctx) }()
+	waitForProxy(t, srv, 2*time.Second)
+
+	proxyURL := &url.URL{Scheme: "http", Host: srv.ProxyAddr(), User: url.UserPassword("alice", "proxy-password")}
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL), DisableKeepAlives: true}}
+	resp, err := client.Post("http://api.example.com/x", "text/plain", strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200 from the relay", resp.StatusCode)
+	}
+	got := logs.String()
+	if want := `"route_upstream":"` + strings.TrimPrefix(relay.URL, "http://") + `"`; !strings.Contains(got, want) {
+		t.Errorf("request log has no %s: %s", want, got)
+	}
+	if strings.Contains(got, "proxy-password") || strings.Contains(got, "secret-prefix") {
+		t.Errorf("request log leaks route details: %s", got)
+	}
+}

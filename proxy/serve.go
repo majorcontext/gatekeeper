@@ -131,9 +131,6 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(withInjectionOptOut(r.Context()))
 	}
 
-	// Inject MCP credentials if request matches configured server
-	p.injectMCPCredentials(r)
-
 	// Log the proxied request
 	if r.Method == http.MethodConnect {
 		host, port, _ := net.SplitHostPort(r.Host)
@@ -142,6 +139,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"action", "connect",
 			"host", host,
 			"port", port)
+		p.injectMCPCredentials(r)
 		p.handleConnect(w, r)
 		return
 	}
@@ -271,6 +269,23 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+
+	if p.handleRoute(w, r, r, RequestLogData{
+		RequestID:    RequestIDFromContext(r.Context()),
+		Method:       r.Method,
+		URL:          r.URL.String(),
+		Host:         host,
+		Path:         r.URL.Path,
+		RequestType:  "http",
+		RequestSize:  r.ContentLength,
+		ResponseSize: -1,
+		ClientAddr:   r.RemoteAddr,
+	}, r.URL.Scheme, port, start) {
+		return
+	}
+
+	// Inject MCP credentials if request matches configured server
+	p.injectMCPCredentials(r)
 
 	// Resolve credentials only after the policy check: resolvers can have
 	// external side effects (e.g. token-exchange round trips), which a

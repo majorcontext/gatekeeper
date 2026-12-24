@@ -134,6 +134,7 @@ type RequestLogData struct {
 	InjectedHeaders         map[string]bool // Lower-cased header names that were injected
 	Grants                  []string        // Credential grant names that were injected
 	InjectionOptOut         bool            // True if the client turned credential injection off
+	RouteUpstream           string          // Host of the route upstream that received the request, empty if not routed
 	Denied                  bool            // True if request was denied by network/keep policy
 	DenyReason              string          // Why the request was denied (e.g., "network_policy", "keep_policy")
 	WouldDenyReason         string          // Why a log-only Postgres role rule would have denied the connection
@@ -395,6 +396,8 @@ type Proxy struct {
 	captureRequestHeaders  []string
 	captureResponseHeaders []string
 	allowInjectionOptOut   bool
+	routes                 map[string][]*route // routeHostKey -> host routes
+	routeTransport         *http.Transport
 	branding               Branding // client-visible wording of blocks and errors
 
 	h2UpstreamTransports  map[poolKey]*http.Transport

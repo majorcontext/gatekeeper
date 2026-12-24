@@ -17,6 +17,7 @@ type Config struct {
 	Proxy       ProxyConfig        `yaml:"proxy"`
 	TLS         TLSConfig          `yaml:"tls"`
 	Credentials []CredentialConfig `yaml:"credentials"`
+	Routes      []RouteConfig      `yaml:"routes,omitempty"`
 	Network     NetworkConfig      `yaml:"network"`
 	Log         LogConfig          `yaml:"log"`
 	Postgres    *PostgresConfig    `yaml:"postgres,omitempty"`
@@ -100,6 +101,9 @@ type CredentialConfig = proxy.Credential
 // MatchConfig is the request predicate type used by credentials.
 type MatchConfig = proxy.RequestMatch
 
+// RouteConfig is the YAML configuration form of proxy.Route.
+type RouteConfig = proxy.Route
+
 type SourceConfig = proxy.SourceConfig
 
 type PostgresCredentialConfig = proxy.PostgresCredentialConfig
@@ -171,6 +175,12 @@ func ParseConfig(data []byte) (*Config, error) {
 func (c *Config) validate() error {
 	if err := c.Network.validate(); err != nil {
 		return err
+	}
+	if err := proxy.ValidateRoutes(c.Routes); err != nil {
+		return err
+	}
+	if len(c.Routes) > 0 && (c.TLS.CACert == "" || c.TLS.CAKey == "") {
+		return errors.New("routes require tls.ca_cert and tls.ca_key: without TLS interception gatekeeper cannot see the requests")
 	}
 	for _, cred := range c.Credentials {
 		if strings.Contains(cred.Host, "*") {

@@ -219,6 +219,9 @@ func (s *Server) configurePolicy(cfg *Config) error {
 	}
 
 	s.proxy.SetAllowInjectionOptOut(cfg.Proxy.AllowInjectionOptOut)
+	if err := s.proxy.SetRoutes(cfg.Routes); err != nil {
+		return err
+	}
 
 	// actor_token_from requires a non-empty proxy password.
 	for _, cred := range cfg.Credentials {

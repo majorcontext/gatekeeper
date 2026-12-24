@@ -51,6 +51,7 @@ PROXY protocol (recovering the real client IP behind a TCP load balancer) is con
 | `tls` | CA certificate for TLS interception |
 | `postgres` | Postgres data-plane listener (optional) |
 | `credentials` | Credential injection rules |
+| `routes` | Requests that go to another upstream (optional) |
 | `network` | Network access policy |
 | `log` | Logging configuration |
 
@@ -175,9 +176,9 @@ HTTPS_PROXY='http://alice;inject=off:my-secret-token@127.0.0.1:9080' \
   curl -H "Authorization: Bearer $MY_TOKEN" https://api.github.com/user
 ```
 
-The opt-out applies to each request sent through that proxy URL. Gatekeeper then runs no credential resolver, injects no header, substitutes no token, applies no `add_headers` or `remove_headers`, and sends the client's own headers upstream. Network policy, Keep policy, TLS interception, and request logs are unchanged. The request log has `injection_opt_out=true`, and `user_id` has no suffix. The opt-out has no effect on relay endpoints or on the Postgres listener.
+The opt-out applies to each request sent through that proxy URL. Gatekeeper then runs no credential resolver, injects no header, substitutes no token, applies no `add_headers` or `remove_headers`, and sends the client's own headers upstream. Network policy, Keep policy, TLS interception, and request logs are unchanged. The request log has `injection_opt_out=true`, and `user_id` has no suffix. The opt-out has no effect on relay endpoints or on the Postgres listener. A request with the opt-out also skips [`routes`](#routes) and goes to the original host.
 
-When the setting is `false`, a request with the suffix answers `403` with the header `X-Gatekeeper-Blocked: injection-opt-out`. Leave it `false` when you rely on injection to replace every credential a client sends to a host.
+When the setting is `false`, a request with the suffix answers `403` with the header `X-Gatekeeper-Blocked: injection-opt-out`. Leave it `false` when you rely on injection to replace every credential a client sends to a host, or on a route to inspect every request.
 
 ---
 
@@ -570,6 +571,38 @@ credentials:
 A branch without a rule has no limit. Gatekeeper refuses to start on a branch that is not a branch ID, an empty role list, an empty role name, or two rules for one branch. The rules apply only to hosts that this credential serves. See [Limiting roles by branch](../concepts/08-postgres-data-plane.md#limiting-roles-by-branch).
 
 See [Postgres Data Plane](../concepts/08-postgres-data-plane.md) for how resolution works.
+
+---
+
+## routes
+
+Sends selected requests for a host to another upstream that you run. The client still asks for the original host. Without `routes` nothing changes.
+
+```yaml
+routes:
+  - host: api.example.com
+    except_methods: [GET, HEAD]
+    upstream: https://relay.example.com/some/prefix
+    forward_proxy_auth: true
+  - host: api.example.com
+    paths: ["/graphql"]
+    upstream: https://relay.example.com/some/prefix
+    forward_proxy_auth: true
+```
+
+This example sends every request that is not a `GET` or `HEAD`, and every request under `/graphql`, to the relay. Other requests go to the original host.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `host` | `string` | Yes | One exact host name or IP address, without a port. The route applies on every port. |
+| `except_methods` | `[]string` | No | Upper-case methods that the route does not match. The default is none, so the route matches every method. |
+| `paths` | `[]string` | No | Path prefixes, compared without letter case. `/graphql` also matches `/graphql/` and `/graphqlx`. The default matches every path. |
+| `upstream` | `string` | Yes | `https://` or `http://` URL. Gatekeeper appends the original path and query to it. |
+| `forward_proxy_auth` | `bool` | No | Send the client's proxy username and password to the upstream as Basic `Authorization`. The default is `false`. |
+
+`routes` requires `tls.ca_cert` and `tls.ca_key`. Gatekeeper refuses to start on a route that an earlier one fully covers, on two routes that match the same requests but differ in `upstream` or `forward_proxy_auth`, and on an upstream whose host is itself routed. Two routes for one host with the same target add up, in any order.
+
+See [Host Routes](../guides/19-host-routes.md) for what the upstream receives and which requests gatekeeper refuses.
 
 ---
 

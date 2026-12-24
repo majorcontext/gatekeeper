@@ -9,6 +9,7 @@ Complete `gatekeeper.yaml` schema. Pass it with `--config` (or set
 proxy:        { ... }   # required: listener + optional client auth
 tls:          { ... }   # CA for TLS interception (required for interception + Postgres)
 credentials:  [ ... ]   # what to inject and where
+routes:       [ ... ]   # optional: send selected requests to another upstream
 network:      { ... }   # egress policy
 log:          { ... }   # logging
 postgres:     { ... }   # optional: Postgres data-plane listener
@@ -44,6 +45,16 @@ postgres:     { ... }   # optional: Postgres data-plane listener
 | `grant`    | no       | —               | Label for logs only. Never the secret.                   |
 | `source`   | yes      | —               | Credential source — see [credential-sources.md](credential-sources.md). |
 | `postgres` | no       | —               | Postgres resolver config — see [postgres-data-plane.md](postgres-data-plane.md). |
+
+## routes[]
+
+| Field                | Required | Default | Description                                              |
+|----------------------|----------|---------|----------------------------------------------------------|
+| `host`               | yes      | —       | One exact host, no port. Applies on every port.          |
+| `except_methods`     | no       | none    | Upper-case methods the route does not match.             |
+| `paths`              | no       | all     | Path prefixes, compared without letter case.             |
+| `upstream`           | yes      | —       | `https://` or `http://` URL; the original path and query are appended. |
+| `forward_proxy_auth` | no       | `false` | Send the client's proxy username and password as Basic `Authorization`. |
 
 ## network
 

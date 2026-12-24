@@ -146,6 +146,9 @@ func (p *Proxy) handleRelay(w http.ResponseWriter, r *http.Request) {
 	host := lookupHostForURL(targetURL)
 	logBase.URL = targetURL.String()
 	logBase.Host = host
+	if p.refusesRoutedTarget(w, r, targetURL, logBase, start) {
+		return
+	}
 
 	// Create forwarded request
 	proxyReq, err := http.NewRequestWithContext(r.Context(), r.Method, targetURL.String(), r.Body)

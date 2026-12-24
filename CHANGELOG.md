@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## Unreleased
+
+### Added
+
+- **Send selected requests for a host to another upstream** (`proxy/routes.go`, `config.go`) — `routes` sends the requests of one host that match by method and path to an upstream that you run, for example a relay that inspects every write. Before, every request went to the host that the client named. `except_methods` lists the methods that stay with the host, so an unknown or lower-case method is routed. `paths` lists path prefixes, and gatekeeper answers `403` with `X-Gatekeeper-Blocked: route` to a path that servers can read in two ways. A routed request carries no credential of the original host and runs no resolver; `forward_proxy_auth: true` sends the client's proxy username and password to the upstream. A failed upstream answers `502`, never the original host. A client that uses the injection opt-out skips routes. A relay or MCP endpoint cannot reach a routed request. Without `routes` nothing changes. New API: `proxy.Route`, `proxy.ValidateRoutes`, `Proxy.SetRoutes`, `RequestLogData.RouteUpstream`.
+
 ## v0.45.0 — 2026-12-24
 
 ### Added

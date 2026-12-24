@@ -268,6 +268,9 @@ func (p *Proxy) handleMCPRelay(w http.ResponseWriter, r *http.Request) {
 	logBase.URL = targetURL.String()
 	logBase.Host = targetURL.Host
 	logBase.Path = targetURL.Path
+	if p.refusesRoutedTarget(w, r, targetURL, logBase, start) {
+		return
+	}
 
 	// Evaluate Keep policy for MCP tool calls before consuming the body.
 	// Engine key uses "mcp-" prefix to avoid collisions with "http" and "llm-gateway" keys.

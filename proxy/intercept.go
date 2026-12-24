@@ -120,6 +120,27 @@ func (p *Proxy) evaluateAndReplaceLLMResponse(ctxReq *http.Request, req *http.Re
 	return false, ""
 }
 
+// applyResponsePolicies runs the LLM response policy (Anthropic API only) and
+// the response transformers of the original host.
+func (p *Proxy) applyResponsePolicies(ctxReq, req *http.Request, resp *http.Response, host, lookupHost string) (denied bool, reason string) {
+	if resp.StatusCode == http.StatusOK && host == "api.anthropic.com" {
+		if rc := getRunContext(ctxReq); rc != nil && rc.KeepEngines != nil {
+			if eng, ok := rc.KeepEngines["llm-gateway"]; ok {
+				denied, reason = p.evaluateAndReplaceLLMResponse(ctxReq, req, resp, eng)
+			}
+		}
+	}
+	for _, transformer := range p.getResponseTransformersForRequest(ctxReq, lookupHost) {
+		if newRespInterface, transformed := transformer(req, resp); transformed {
+			if newResp, ok := newRespInterface.(*http.Response); ok {
+				*resp = *newResp
+			}
+			break
+		}
+	}
+	return denied, reason
+}
+
 // denyMisdirected refuses with 421 a request inside an intercepted tunnel whose
 // authority is not the CONNECT target.
 func (p *Proxy) denyMisdirected(w http.ResponseWriter, r, req *http.Request, requestID string, start time.Time) {
@@ -296,30 +317,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 			settleUpstreamResponse(resp, cr.Injected, resolved.declined)
 			authBody := captureUpstreamAuthCode(resp, req)
 
-			// Track LLM policy denials for the canonical log line.
-			var llmDenied bool
-			var llmDenyReason string
-
-			// LLM gateway policy evaluation (Anthropic API only).
-			if resp.StatusCode == http.StatusOK && host == "api.anthropic.com" {
-				if rc := getRunContext(r); rc != nil && rc.KeepEngines != nil {
-					if eng, ok := rc.KeepEngines["llm-gateway"]; ok {
-						llmDenied, llmDenyReason = p.evaluateAndReplaceLLMResponse(r, req, resp, eng)
-					}
-				}
-			}
-
-			// Response transformers.
-			if transformers := p.getResponseTransformersForRequest(r, r.Host); len(transformers) > 0 {
-				for _, transformer := range transformers {
-					if newRespInterface, transformed := transformer(req, resp); transformed {
-						if newResp, ok := newRespInterface.(*http.Response); ok {
-							*resp = *newResp
-						}
-						break
-					}
-				}
-			}
+			llmDenied, llmDenyReason := p.applyResponsePolicies(r, req, resp, host, r.Host)
 
 			// Canonical log line.
 			credResult, _ := req.Context().Value(interceptCredResultKey{}).(credentialInjectionResult)
@@ -559,6 +557,20 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 					return
 				}
 			}
+		}
+
+		if p.handleRoute(w, r, req, RequestLogData{
+			RequestID:    innerReqID,
+			Method:       req.Method,
+			URL:          "https://" + r.Host + req.URL.RequestURI(),
+			Host:         host,
+			Path:         req.URL.Path,
+			RequestType:  "connect",
+			RequestSize:  req.ContentLength,
+			ResponseSize: -1,
+			ClientAddr:   r.RemoteAddr,
+		}, "https", connectPort, reqStart) {
+			return
 		}
 
 		// MCP credential injection.
