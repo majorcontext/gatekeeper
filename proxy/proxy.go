@@ -381,6 +381,7 @@ type Proxy struct {
 	logger               func(data RequestLogData)                             // Optional request logger
 	exchangeLog          *exchangeLog                                          // Optional model-exchange log
 	authToken            string                                                // Optional auth token required for proxy access
+	defaultUser          string                                                // user of a client without a login; empty requires a login
 	delegateAuth         bool                                                  // When authToken is empty, require some non-empty password and delegate its validation to credential resolvers
 	policy               string                                                // "permissive" or "strict"
 	allowedHosts         []HostPattern                                         // parsed allow patterns for strict policy

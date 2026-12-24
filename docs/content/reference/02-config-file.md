@@ -156,6 +156,34 @@ Because the header is honored from any peer, a client that can reach the listene
 
 The Postgres data-plane listener has its own, independent toggle — see [postgres.proxy_protocol](#postgresproxy_protocol).
 
+### proxy.default_user_env
+
+Name of an environment variable with a username, read once at startup. It makes the login optional.
+
+```yaml
+proxy:
+  auth_token_env: GATEKEEPER_PROXY_AUTH_TOKEN
+  default_user_env: GATEKEEPER_DEFAULT_USER
+```
+
+- **Type:** `string`
+- **Required:** No
+- **Default:** — (the login is required; also when the variable is unset or empty)
+
+A client that sends no proxy password then counts as logged in. Gatekeeper uses the username that the client sends, or this one, and the configured token as the password. Credential resolvers, `actor_token_from` and `forward_proxy_auth` see that login. The setting needs `auth_token` or `auth_token_env`.
+
+| Client | Result |
+|--------|--------|
+| `http://127.0.0.1:9080` | The default user |
+| `http://alice@127.0.0.1:9080` | `alice` |
+| `http://alice:<token>@127.0.0.1:9080` | `alice`, as before |
+| A wrong password | `407`, as before |
+| A request to a path of the proxy itself | The login is required, as before |
+
+The Postgres listener asks for no password at all, so it ignores one that a client has configured.
+
+**Anyone who can connect then has every credential of this gatekeeper.** Use it only when the network lets one trusted client reach the listeners.
+
 ### proxy.allow_injection_opt_out
 
 Let a client send its own credentials to a host that has a credential rule.

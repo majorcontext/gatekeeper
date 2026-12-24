@@ -61,6 +61,12 @@ type ProxyConfig struct {
 	// non-empty at startup.
 	AuthTokenEnv string `yaml:"auth_token_env,omitempty"`
 
+	// DefaultUserEnv names an environment variable, read once at startup.
+	// When it holds a username, the login is optional and a client without
+	// one counts as that user. The login is required when it is unset or
+	// empty.
+	DefaultUserEnv string `yaml:"default_user_env,omitempty"`
+
 	// ProxyProtocol enables PROXY protocol v1/v2 parsing on the HTTP/CONNECT
 	// proxy listener. When true, each inbound connection is checked for a
 	// leading PROXY protocol header (as prepended by a TCP load balancer,

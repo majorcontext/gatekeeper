@@ -93,6 +93,8 @@ With an account-scoped key and more than 99 projects, the project listing is not
 
 The client's Postgres password is gatekeeper's run token — the same token used for `Proxy-Authorization` on the HTTP plane. In standalone mode that's the static `proxy.auth_token`; nothing else about the connection string changes from a direct Neon connection except the password value.
 
+With [`proxy.default_user_env`](../reference/02-config-file.md#proxydefault_user_env) set, the listener asks for no password, and the connection string needs none.
+
 `sslmode=require` is mandatory. The run token is read only inside gatekeeper's TLS tunnel — a plaintext connection is refused before any credential is requested — so a client that skips TLS never gets to authenticate.
 
 ```bash

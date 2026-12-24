@@ -29,6 +29,7 @@ proxy/              Core TLS-intercepting proxy engine
   options.go          Set*/Add* configuration API (credentials, network policy, CA, loggers)
   inject.go           Credential lookup, per-request resolution, bundles, header injection
   injection_opt_out.go  Client opt-out from credential injection (";inject=off" proxy username suffix)
+  default_user.go     Optional proxy login: the user of a client without a password
   routes.go           Host routes: rule validation, request matching, forwarding to the route upstream
   page_request.go     Requests made by a browser page: no injection, refused on proxy endpoints
   serve.go            ServeHTTP entry point and plain-HTTP request handling
