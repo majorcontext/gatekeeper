@@ -8,6 +8,7 @@ package gatekeeper
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -449,8 +450,14 @@ func (s *Server) loadCredentials(ctx context.Context, cfg *Config) (err error) {
 	var refreshOrder []*pendingSource
 	for _, e := range entries {
 		if e.source != nil && e.source.err != nil && e.neon == nil {
-			s.log().Error("credential fetch failed at startup, retrying in the background; the host gets no injected credential until it succeeds",
-				"host", e.cred.Host, "grant", e.cred.Grant, "source", e.cred.Source.Type, "postgres", e.pg, "error", e.source.err)
+			empty := errors.Is(e.source.err, credentialsource.ErrEmpty)
+			if empty {
+				s.log().Info("credential is empty, nothing to inject",
+					"host", e.cred.Host, "grant", e.cred.Grant, "source", e.cred.Source.Type, "postgres", e.pg)
+			} else {
+				s.log().Error("credential fetch failed at startup, retrying in the background; the host gets no injected credential until it succeeds",
+					"host", e.cred.Host, "grant", e.cred.Grant, "source", e.cred.Source.Type, "postgres", e.pg, "error", e.source.err)
+			}
 			if e.pg {
 				s.proxy.SetPostgresResolver(e.cred.Host, proxy.NewUnavailablePostgresResolver())
 			} else {
@@ -459,6 +466,9 @@ func (s *Server) loadCredentials(ctx context.Context, cfg *Config) (err error) {
 				if err := s.proxy.SetCredentialEntry(placeholder); err != nil {
 					return fmt.Errorf("credential for %s: %w", e.cred.Host, err)
 				}
+			}
+			if empty {
+				continue
 			}
 			if pr, ok := refreshMap[e.source]; ok {
 				pr.creds = append(pr.creds, e.cred)

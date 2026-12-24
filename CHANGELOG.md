@@ -14,6 +14,10 @@ Gatekeeper is pre-1.0. The configuration schema and credential source interface 
 
 - **A request that a browser page makes gets no credential** (`proxy/page_request.go`) — Gatekeeper injected credentials into every request to a matching host, so a page in a browser behind the proxy could send requests with them and read the responses of a host that allows cross-origin reads. A request with a `Sec-Fetch-Site` or `Origin` header now goes upstream unchanged, with `injection_opt_out=true` in the request log. It never goes to the upstream of a host route, because a route can forward the proxy login. **Breaking:** a client that sets one of these headers itself no longer gets a credential. `/relay/`, `/mcp/` and `/_aws/credentials` answer such a request, and a `GET` whose `Host` is a public DNS name, with `403` and `X-Gatekeeper-Blocked: browser-request`; the paths that carry a run token are unchanged.
 
+### Changed
+
+- **An empty credential variable is not retried** (`credentialsource/env.go`, `gatekeeper.go`) — an `env` credential whose variable is set but empty was retried forever, with a warning each time, although the environment of a running process does not change. Gatekeeper now logs one line at INFO and stops. Requests behave as before. A variable that is not set is still an error. New API: `credentialsource.ErrEmpty`.
+
 ## v0.46.0 — 2026-12-24
 
 ### Added
