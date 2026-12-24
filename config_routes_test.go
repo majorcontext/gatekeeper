@@ -72,7 +72,7 @@ func TestConfiguredRouteServesAndLogs(t *testing.T) {
 	cfg := &Config{
 		Proxy:  ProxyConfig{Host: "127.0.0.1", AuthToken: "proxy-password"},
 		TLS:    TLSConfig{CACert: dir + "/ca.crt", CAKey: dir + "/ca.key"},
-		Routes: []RouteConfig{{Host: "api.example.com", Upstream: relay.URL + "/secret-prefix", ForwardProxyAuth: true}},
+		Routes: []RouteConfig{{Route: proxy.Route{Host: "api.example.com", Upstream: relay.URL + "/secret-prefix", ForwardProxyAuth: true}}},
 	}
 	srv, err := New(context.Background(), cfg, Options{Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
 	if err != nil {
@@ -99,5 +99,74 @@ func TestConfiguredRouteServesAndLogs(t *testing.T) {
 	}
 	if strings.Contains(got, "proxy-password") || strings.Contains(got, "secret-prefix") {
 		t.Errorf("request log leaks route details: %s", got)
+	}
+}
+
+func TestRouteUpstreamEnv(t *testing.T) {
+	const name = "TEST_ROUTE_UPSTREAM"
+	serve := func(body string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	origin, relay := serve("origin"), serve("relay")
+	relayURL := strings.Replace(relay.URL, "127.0.0.1", "localhost", 1)
+	dir := t.TempDir()
+	if _, err := proxy.NewCA(dir); err != nil {
+		t.Fatal(err)
+	}
+	tls := "tls: {ca_cert: " + dir + "/ca.crt, ca_key: " + dir + "/ca.key}\n"
+	const route = "host: 127.0.0.1, upstream_env: " + name
+	const other = "{host: 127.0.0.1, paths: [/a], upstream: 'https://other.example.com'}"
+	rows := []struct {
+		name, yaml, env, want, wantErr string
+	}{
+		{"unset, no CA", "routes: [{" + route + "}]", "", "origin", ""},
+		{"unset beside a route it would conflict with", tls + "routes: [{" + route + "}, " + other + "]", "", "origin", ""},
+		{"set", tls + "routes: [{" + route + "}]", relayURL, "relay", ""},
+		{"set, no CA", "routes: [{" + route + "}]", relayURL, "", "routes require tls.ca_cert"},
+		{"set, conflict", tls + "routes: [{" + route + "}, " + other + "]", relayURL, "", "already matches"},
+		{"password", tls + "routes: [{" + route + "}]", "https://u:hunter2@localhost", "", name},
+		{"bad host", tls + "routes: [{" + route + "}]", "https://hunter2..example.com", "", name},
+		{"routed host", tls + "routes: [{" + route + "}, {host: hunter2.example.com, upstream: 'https://other.example.com'}]", "https://hunter2.example.com", "", "is a routed host"},
+		{"both", "routes: [{" + route + ", upstream: 'https://other.example.com'}]", "", "", "not both"},
+		{"neither", "routes: [{host: 127.0.0.1}]", "", "", "upstream is required"},
+		{"no host", "routes: [{upstream_env: " + name + "}]", "", "", "host is required"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Setenv(name, row.env)
+			var logs syncLogBuffer
+			var srv *Server
+			cfg, err := ParseConfig([]byte(row.yaml))
+			if err == nil {
+				srv, err = New(context.Background(), cfg, Options{Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+			}
+			if row.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), row.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, row.wantErr)
+				}
+				if row.env != "" && strings.Contains(err.Error(), "hunter2") {
+					t.Errorf("error quotes the value: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			srv.proxy.ServeHTTP(w, httptest.NewRequest("POST", origin.URL+"/x", nil))
+			if w.Body.String() != row.want {
+				t.Errorf("answered by %q, want %q", w.Body, row.want)
+			}
+			off := `"level":"INFO","msg":"route is off: upstream_env is empty","host":"127.0.0.1","upstream_env":"` + name + `"`
+			want := 0
+			if row.env == "" {
+				want = 1
+			}
+			if got := strings.Count(logs.String(), off); got != want {
+				t.Errorf("log has %d route-off lines, want %d: %s", got, want, logs.String())
+			}
+		})
 	}
 }

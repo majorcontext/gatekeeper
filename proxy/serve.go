@@ -277,6 +277,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		Host:         host,
 		Path:         r.URL.Path,
 		RequestType:  "http",
+		RequestBody:  reqBody,
 		RequestSize:  r.ContentLength,
 		ResponseSize: -1,
 		ClientAddr:   r.RemoteAddr,

@@ -56,15 +56,15 @@ func (p *Proxy) SetRoutes(routes []Route) error {
 
 func compileRoutes(routes []Route) (map[string][]*route, error) {
 	compiled := make(map[string][]*route)
-	for i, r := range routes {
+	for _, r := range routes {
 		rt, err := compileRoute(r)
 		if err != nil {
-			return nil, fmt.Errorf("routes[%d]: %w", i, err)
+			return nil, fmt.Errorf("routes: %w", err)
 		}
 		key := routeHostKey(rt.Host)
 		for _, earlier := range compiled[key] {
 			if err := rt.conflict(earlier); err != nil {
-				return nil, fmt.Errorf("routes[%d]: host %q: %w", i, rt.Host, err)
+				return nil, fmt.Errorf("routes: host %q: %w", rt.Host, err)
 			}
 		}
 		compiled[key] = append(compiled[key], rt)
@@ -72,7 +72,7 @@ func compileRoutes(routes []Route) (map[string][]*route, error) {
 	for _, rules := range compiled {
 		for _, rt := range rules {
 			if compiled[routeHostKey(rt.upstream.Hostname())] != nil {
-				return nil, fmt.Errorf("routes: host %q: upstream host %q is a routed host", rt.Host, rt.upstream.Hostname())
+				return nil, fmt.Errorf("routes: host %q: the upstream host is a routed host", rt.Host)
 			}
 		}
 	}
@@ -112,7 +112,7 @@ func compileRoute(r Route) (*route, error) {
 	return &route{Route: r, upstream: upstream}, nil
 }
 
-// parseRouteUpstream never quotes the value: it can hold a password.
+// parseRouteUpstream never quotes the value: it can hold a secret.
 func parseRouteUpstream(raw string) (*url.URL, error) {
 	if raw == "" {
 		return nil, errors.New("upstream is required")
@@ -131,7 +131,7 @@ func parseRouteUpstream(raw string) (*url.URL, error) {
 		return nil, errors.New("upstream path has a dot segment")
 	}
 	if u, err = canonicalizeURLHost(u); err != nil {
-		return nil, fmt.Errorf("upstream: %w", err)
+		return nil, errors.New("upstream has an invalid host name")
 	}
 	return u, nil
 }
@@ -291,10 +291,7 @@ func (rt *route) target(in *url.URL) *url.URL {
 	return &out
 }
 
-// routedRequest is what serveRouted needs beside the request itself.
 type routedRequest struct {
-	// ctxReq carries the proxy credentials and run context: the CONNECT
-	// request for an intercepted connection.
 	ctxReq *http.Request
 	scheme string
 	port   string
@@ -324,8 +321,6 @@ func setsRouteHeader(name string) bool {
 	return false
 }
 
-// handleRoute answers req when a route covers it, and reports whether it did.
-// ctxReq carries the proxy credentials and run context.
 func (p *Proxy) handleRoute(w http.ResponseWriter, ctxReq, req *http.Request, base RequestLogData, scheme string, port int, start time.Time) bool {
 	if injectionOptedOut(ctxReq) {
 		return false
@@ -350,7 +345,9 @@ func (p *Proxy) handleRoute(w http.ResponseWriter, ctxReq, req *http.Request, ba
 // of the original host, and never falls back to that host.
 func (p *Proxy) serveRouted(w http.ResponseWriter, req *http.Request, rt *route, in routedRequest) {
 	in.log.RouteUpstream = rt.upstream.Host
-	in.log.RequestBody, req.Body = captureBody(req.Body, req.Header.Get("Content-Type"))
+	if in.log.RequestBody == nil {
+		in.log.RequestBody, req.Body = captureBody(req.Body, req.Header.Get("Content-Type"))
+	}
 
 	transport, err := p.getRouteTransport()
 	if err != nil {

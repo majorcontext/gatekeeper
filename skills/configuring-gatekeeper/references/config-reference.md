@@ -53,8 +53,11 @@ postgres:     { ... }   # optional: Postgres data-plane listener
 | `host`               | yes      | —       | One exact host, no port. Applies on every port.          |
 | `except_methods`     | no       | none    | Upper-case methods the route does not match.             |
 | `paths`              | no       | all     | Path prefixes, compared without letter case.             |
-| `upstream`           | yes      | —       | `https://` or `http://` URL; the original path and query are appended. |
+| `upstream`           | yes\*    | —       | `https://` or `http://` URL; the original path and query are appended. |
+| `upstream_env`       | yes\*    | —       | Environment variable that holds `upstream`, read at startup. The route is off when it is unset or empty. |
 | `forward_proxy_auth` | no       | `false` | Send the client's proxy username and password as Basic `Authorization`. |
+
+\* Set exactly one of `upstream` and `upstream_env`.
 
 ## network
 

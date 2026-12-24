@@ -108,14 +108,24 @@ func New(ctx context.Context, cfg *Config, opts Options) (*Server, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
+	routes, offRoutes, err := cfg.resolveRoutes()
+	if err != nil {
+		return nil, err
+	}
 
 	p := proxy.NewProxy()
+	if err := p.SetRoutes(routes); err != nil {
+		return nil, err
+	}
 
 	s := &Server{
 		version: opts.Version,
 		proxy:   p,
 		logger:  opts.Logger,
 		cfg:     cfg,
+	}
+	for _, r := range offRoutes {
+		s.log().Info("route is off: upstream_env is empty", "host", r.Host, "upstream_env", r.UpstreamEnv)
 	}
 
 	if err := s.loadCA(cfg); err != nil {
@@ -219,9 +229,6 @@ func (s *Server) configurePolicy(cfg *Config) error {
 	}
 
 	s.proxy.SetAllowInjectionOptOut(cfg.Proxy.AllowInjectionOptOut)
-	if err := s.proxy.SetRoutes(cfg.Routes); err != nil {
-		return err
-	}
 
 	// actor_token_from requires a non-empty proxy password.
 	for _, cred := range cfg.Credentials {

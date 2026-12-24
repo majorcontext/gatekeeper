@@ -198,6 +198,7 @@ func TestRoutedRequestCarriesNoHostCredential(t *testing.T) {
 						req.Header[h] = []string{"client-sent"}
 					}
 					req.Header.Set("X-Api-Key", "gatekeeper-stub-g")
+					req.Header.Set("Content-Type", "text/plain")
 					if plane != "intercept h2" {
 						req.Header.Set("Connection", "X-Forwarded-Host, Authorization")
 					}
@@ -232,6 +233,9 @@ func TestRoutedRequestCarriesNoHostCredential(t *testing.T) {
 					d := next()
 					if d.RouteUpstream != mustParseURL(s.relay.URL).Host || d.AuthInjected || d.UserID != "alice" || d.StatusCode != 200 {
 						t.Errorf("log route = %q, injected = %v, user = %q, status = %d", d.RouteUpstream, d.AuthInjected, d.UserID, d.StatusCode)
+					}
+					if string(d.RequestBody) != "placeholder" {
+						t.Errorf("log request body = %q", d.RequestBody)
 					}
 					if d.RequestHeaders.Get("Proxy-Authorization") != "" || d.RequestHeaders.Get("Authorization") != "client-sent" {
 						t.Error("log headers hold the proxy password")

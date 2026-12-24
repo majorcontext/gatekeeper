@@ -576,7 +576,7 @@ See [Postgres Data Plane](../concepts/08-postgres-data-plane.md) for how resolut
 
 ## routes
 
-Sends selected requests for a host to another upstream that you run. The client still asks for the original host. Without `routes` nothing changes.
+Sends selected requests for a host to another upstream that you run. The client still asks for the original host. Without `routes`, every request goes to the host that the client names.
 
 ```yaml
 routes:
@@ -597,8 +597,11 @@ This example sends every request that is not a `GET` or `HEAD`, and every reques
 | `host` | `string` | Yes | One exact host name or IP address, without a port. The route applies on every port. |
 | `except_methods` | `[]string` | No | Upper-case methods that the route does not match. The default is none, so the route matches every method. |
 | `paths` | `[]string` | No | Path prefixes, compared without letter case. `/graphql` also matches `/graphql/` and `/graphqlx`. The default matches every path. |
-| `upstream` | `string` | Yes | `https://` or `http://` URL. Gatekeeper appends the original path and query to it. |
+| `upstream` | `string` | One of the two | `https://` or `http://` URL. Gatekeeper appends the original path and query to it. |
+| `upstream_env` | `string` | One of the two | Environment variable that holds the `upstream` URL, read once at startup. The route is off when the variable is unset or empty. |
 | `forward_proxy_auth` | `bool` | No | Send the client's proxy username and password to the upstream as Basic `Authorization`. The default is `false`. |
+
+Set `upstream` or `upstream_env`, not both. When a route is off, gatekeeper logs one line at INFO with the host and the variable, and requests go to the host as if the route were not in the config. An invalid value in the variable stops startup, and the error does not show the value. The rules below apply to the active routes only.
 
 `routes` requires `tls.ca_cert` and `tls.ca_key`. Gatekeeper refuses to start on a route that an earlier one fully covers, on two routes that match the same requests but differ in `upstream` or `forward_proxy_auth`, and on an upstream whose host is itself routed. Two routes for one host with the same target add up, in any order.
 

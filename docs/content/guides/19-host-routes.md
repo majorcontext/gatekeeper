@@ -29,9 +29,22 @@ routes:
 
 `POST https://api.example.com/items?x=1` goes to `https://relay.example.com/some/prefix/items?x=1`. `GET https://api.example.com/items` goes to `api.example.com` with the usual credential injection. See [routes](../reference/02-config-file.md#routes) for each field.
 
+### Use one config with and without the upstream
+
+Set `upstream_env` in place of `upstream` to read the URL from an environment variable at startup:
+
+```yaml
+routes:
+  - host: api.example.com
+    except_methods: [GET, HEAD]
+    upstream_env: RELAY_URL
+```
+
+When `RELAY_URL` is unset or empty, the route is off: gatekeeper logs `route is off: upstream_env is empty` with the host and the variable, and every request goes to the original host. Check for this line in a deployment that must have the relay. When the variable is set, its value follows the same rules as `upstream`, and an invalid value stops startup.
+
 ## How requests match
 
-A route names the methods that stay with the original host, not the methods that it takes. An unknown method, or a method in another letter case such as `get`, is therefore routed. A request with an `X-HTTP-Method-Override`, `X-HTTP-Method`, or `X-Method-Override` header is routed too, because some servers run it as another method.
+A route names the methods that stay with the original host, not the methods that it takes. An unknown method, or a method in another letter case such as `get`, is therefore routed. An `X-HTTP-Method-Override`, `X-HTTP-Method`, or `X-Method-Override` header removes the exemption that `except_methods` gives, because some servers run such a request as another method. The header does not select a route by itself: a route with `paths` still needs a matching path.
 
 Paths match as prefixes, after percent-decoding and without letter case. `/GraphQL`, `/graphql/`, and `/%67raphql` all match `/graphql`. Servers can disagree about some other paths. Gatekeeper answers these with `403` and `X-Gatekeeper-Blocked: route`:
 
