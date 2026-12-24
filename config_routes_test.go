@@ -123,7 +123,12 @@ func TestRouteUpstreamEnv(t *testing.T) {
 		name, yaml, env, want, wantErr string
 	}{
 		{"unset, no CA", "routes: [{" + route + "}]", "", "origin", ""},
-		{"unset beside a route it would conflict with", tls + "routes: [{" + route + "}, " + other + "]", "", "origin", ""},
+		{"unset, two routes on one variable", "routes: [{" + route + ", except_methods: [GET]}, {" + route + ", paths: [/a]}]", "", "origin", ""},
+		{"unset, covered route", tls + "routes: [{" + route + "}, " + other + "]", "", "", "already matches"},
+		{"unset, conflict", tls + "routes: [{" + route + ", except_methods: [GET]}, " + other + "]", "", "", "differ in upstream"},
+		{"unset, bad host", "routes: [{host: '*.example.com', upstream_env: " + name + "}]", "", "", "one exact host name"},
+		{"unset, bad path", "routes: [{" + route + ", paths: [a]}]", "", "", "plain path prefix"},
+		{"unset, bad method", "routes: [{" + route + ", except_methods: [get]}]", "", "", "upper-case"},
 		{"set", tls + "routes: [{" + route + "}]", relayURL, "relay", ""},
 		{"set, no CA", "routes: [{" + route + "}]", relayURL, "", "routes require tls.ca_cert"},
 		{"set, conflict", tls + "routes: [{" + route + "}, " + other + "]", relayURL, "", "already matches"},
@@ -163,7 +168,7 @@ func TestRouteUpstreamEnv(t *testing.T) {
 			off := `"level":"INFO","msg":"route is off: upstream_env is empty","host":"127.0.0.1","upstream_env":"` + name + `"`
 			want := 0
 			if row.env == "" {
-				want = 1
+				want = strings.Count(row.yaml, name)
 			}
 			if got := strings.Count(logs.String(), off); got != want {
 				t.Errorf("log has %d route-off lines, want %d: %s", got, want, logs.String())

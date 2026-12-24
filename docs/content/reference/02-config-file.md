@@ -594,16 +594,18 @@ This example sends every request that is not a `GET` or `HEAD`, and every reques
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `host` | `string` | Yes | One exact host name or IP address, without a port. The route applies on every port. |
+| `host` | `string` | Yes | One exact host name or IP address, without a port. A trailing dot is ignored, and an internationalized name is converted to its `xn--` form. The route applies on every port. |
 | `except_methods` | `[]string` | No | Upper-case methods that the route does not match. The default is none, so the route matches every method. |
 | `paths` | `[]string` | No | Path prefixes, compared without letter case. `/v1` matches `/v1`, `/v1/items`, and `/v10/items`. `/v1/` matches `/v1` and `/v1/items`, but not `/v10/items`. The default matches every path. |
 | `upstream` | `string` | One of the two | `https://` or `http://` URL. Gatekeeper appends the original path and query to it. |
 | `upstream_env` | `string` | One of the two | Environment variable that holds the `upstream` URL, read once at startup. The route is off when the variable is unset or empty. |
 | `forward_proxy_auth` | `bool` | No | Send the client's proxy username and password to the upstream as Basic `Authorization`. The default is `false`. |
 
-Set `upstream` or `upstream_env`, not both. When a route is off, gatekeeper logs one line at INFO with the host and the variable, and requests go to the host as if the route were not in the config. An invalid value in the variable stops startup, and the error does not show the value. The rules below apply to the active routes only.
+Set `upstream` or `upstream_env`, not both. When a route is off, gatekeeper logs one line at INFO with the host and the variable, and requests go to the host as if the route were not in the config. An invalid value in the variable stops startup, and the error does not show the value.
 
-`routes` requires `tls.ca_cert` and `tls.ca_key`. Gatekeeper refuses to start on a route that an earlier one fully covers, on two routes that match the same requests but differ in `upstream` or `forward_proxy_auth`, and on an upstream whose host is itself routed. Two routes for one host with the same target add up, in any order.
+Gatekeeper checks the host, methods, paths, and conflicts of every route at startup, also of a route that is off. In this check, two routes have the same upstream only when both name the same variable or the same URL.
+
+An active route requires `tls.ca_cert` and `tls.ca_key`. Gatekeeper refuses to start on a route that an earlier one fully covers, on two routes that match the same requests but differ in `upstream` or `forward_proxy_auth`, and on an upstream whose host is itself routed. Two routes for one host with the same target add up, in any order.
 
 See [Host Routes](../guides/19-host-routes.md) for what the upstream receives and which requests gatekeeper refuses.
 

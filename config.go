@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
@@ -214,10 +215,10 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// validateRoutes checks what holds whatever the environment is. resolveRoutes
-// checks the routes that upstream_env turns on.
+// validateRoutes gives each upstream_env variable its own placeholder upstream,
+// so the result does not depend on the environment.
 func (c *Config) validateRoutes() error {
-	var fixed []proxy.Route
+	var fixed, all []proxy.Route
 	for i, r := range c.Routes {
 		switch {
 		case r.Host == "":
@@ -226,7 +227,13 @@ func (c *Config) validateRoutes() error {
 			return fmt.Errorf("routes: host %q: set 'upstream' or 'upstream_env', not both", r.Host)
 		case r.UpstreamEnv == "":
 			fixed = append(fixed, r.Route)
+		default:
+			r.Upstream = "https://upstream-env.invalid/" + url.PathEscape("$"+r.UpstreamEnv)
 		}
+		all = append(all, r.Route)
+	}
+	if err := proxy.ValidateRoutes(all); err != nil {
+		return err
 	}
 	return c.validateActiveRoutes(fixed)
 }

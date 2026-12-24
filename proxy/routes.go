@@ -83,14 +83,11 @@ func compileRoute(r Route) (*route, error) {
 	if r.Host == "" {
 		return nil, errors.New("host is required")
 	}
-	if !isIPLiteral(r.Host) {
-		if err := ValidateHostPattern(r.Host); err != nil {
-			return nil, err
-		}
-	}
-	if host, err := canonicalTargetHost(r.Host); err != nil || strings.ContainsAny(host, "*/@?# \t\r\n") {
+	host, err := canonicalTargetHost(r.Host)
+	if err != nil || strings.ContainsAny(host, "*/@?#%[] \t\r\n") {
 		return nil, fmt.Errorf("host %q must be one exact host name without a port", r.Host)
 	}
+	r.Host = host
 	for _, method := range r.ExceptMethods {
 		if !validMatchMethod(method) {
 			return nil, fmt.Errorf("host %q: except_methods entry %q must be upper-case letters", r.Host, method)
@@ -403,9 +400,10 @@ func (p *Proxy) rewriteRouted(pr *httputil.ProxyRequest, rt *route, in routedReq
 
 func (p *Proxy) settleRouted(resp *http.Response, in routedRequest, ex *exchange) {
 	settleUpstreamResponse(resp, nil, nil)
-	authBody := captureUpstreamAuthCode(resp, resp.Request)
+	req := resp.Request // a response transformer can replace *resp
+	authBody := captureUpstreamAuthCode(resp, req)
 	data := in.log
-	data.Denied, data.DenyReason = p.applyResponsePolicies(in.ctxReq, resp.Request, resp, in.log.Host, in.lookupHost())
+	data.Denied, data.DenyReason = p.applyResponsePolicies(in.ctxReq, req, resp, in.log.Host, in.lookupHost())
 	data.StatusCode = resp.StatusCode
 	data.ResponseHeaders = resp.Header.Clone()
 	data.ResponseSize = resp.ContentLength
@@ -419,7 +417,7 @@ func (p *Proxy) settleRouted(resp *http.Response, in routedRequest, ex *exchange
 	resp.Body = newCapturingBody(resp.Body, MaxBodySize, func(captured []byte) {
 		data.ResponseBody = captured
 		if data.StatusCode == http.StatusUnauthorized {
-			data.UpstreamAuthCode = upstreamAuthCode(authBody, resp.Request.Header, nil, false)
+			data.UpstreamAuthCode = upstreamAuthCode(authBody, req.Header, nil, false)
 		}
 		data.Duration = time.Since(in.start)
 		p.logRequest(in.ctxReq, data)

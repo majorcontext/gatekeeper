@@ -62,7 +62,7 @@ A route applies to HTTP/1.1 and HTTP/2 requests in a CONNECT tunnel, to plain pr
 - `X-Forwarded-Proto` with the original scheme
 - `Authorization` with the client's proxy username and password, when `forward_proxy_auth` is `true`
 
-Gatekeeper removes the client's own `Authorization`, `Forwarded`, and `X-Forwarded-*` copies of these headers. It runs no credential resolver, injects no credential of the original host, and applies no `add_headers` or `remove_headers`. Other client headers, such as cookies, pass through.
+Gatekeeper removes the client's own `Authorization`, `Proxy-Authorization`, `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, and `X-Forwarded-Proto` headers, hop-by-hop headers, the subject headers of token-exchange credentials for the host, and headers listed in `log.capture_request_headers`. It runs no credential resolver, injects no credential of the original host, and applies no `add_headers` or `remove_headers`. Every other client header passes through, including `Cookie` and API key headers such as `X-Api-Key`.
 
 The upstream must authenticate each request itself. Gatekeeper checks the proxy password only when `proxy.auth_token` is set, and it never checks the username. A client that authenticates with a Bearer proxy token, or without proxy credentials, reaches the upstream without `Authorization`.
 
@@ -77,7 +77,7 @@ When the upstream cannot be reached, gatekeeper answers `502` and names the rout
 - **Injection opt-out:** a client that ends its proxy username with `;inject=off` uses its own credential, so its requests skip routes and go to the original host. Leave [`proxy.allow_injection_opt_out`](../reference/02-config-file.md#proxyallow_injection_opt_out) `false` when the upstream must see every request.
 - **Relay and MCP endpoints:** a `/relay/` or `/mcp/` request whose target is a routed request answers `403`.
 - **Other names:** a route matches the host name only. A client that has its own credential can still reach the same server under another name or by IP address. Use a strict [network policy](../concepts/04-network-policy.md) to prevent this.
-- **Network policy:** the original host must be allowed. The policy does not apply to the upstream, because you chose it.
+- **Network policy:** the original host must be allowed. The policy does not apply to the upstream, because you chose it. Private, loopback, and link-local upstream addresses are allowed on purpose, so a relay can run in the same cluster or on the same machine.
 
 Request logs keep the original host and add `route_upstream` with the host of the upstream.
 

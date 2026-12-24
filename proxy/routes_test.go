@@ -395,3 +395,46 @@ func TestRouteRefusesPathsAroundIt(t *testing.T) {
 		})
 	}
 }
+
+func TestRouteMatchesCanonicalHost(t *testing.T) {
+	for host, target := range map[string]string{
+		"api.example.com.":     "http://api.example.com/",
+		"b\u00fccher.example":  "http://xn--bcher-kva.example/",
+		"api\u3002example.com": "http://API.example.com./",
+	} {
+		t.Run(host, func(t *testing.T) {
+			s := newRouteSetup(t, nil)
+			if err := s.Proxy.SetRoutes([]Route{{Host: host, Upstream: s.relay.URL}}); err != nil {
+				t.Fatal(err)
+			}
+			s.Proxy.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", target, nil))
+			if len(s.atRelay) != 1 {
+				t.Errorf("a request to %s did not reach the relay", target)
+			}
+			if err := ValidateRoutes([]Route{{Host: host, Upstream: target}}); err == nil {
+				t.Error("an upstream on the routed host was accepted")
+			}
+		})
+	}
+}
+
+func TestRoutedResponseReplacedByTransformer(t *testing.T) {
+	s := newRouteSetup(t, nil)
+	s.route(t, Route{})
+	s.Proxy.AddResponseTransformer("localhost", func(any, any) (any, bool) {
+		return &http.Response{
+			StatusCode: http.StatusUnauthorized,
+			Header:     http.Header{"Content-Type": {"text/plain"}},
+			Body:       io.NopCloser(strings.NewReader("no")),
+		}, true
+	})
+	next := captureLog(t, s.Proxy)
+	resp, err := s.planes(t, "alice")["intercept h1"].client.Post(strings.Replace(s.origin.URL, "127.0.0.1", "localhost", 1), "text/plain", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if d := next(); d.StatusCode != http.StatusUnauthorized {
+		t.Errorf("logged status = %d, want 401", d.StatusCode)
+	}
+}
