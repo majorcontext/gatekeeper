@@ -8,6 +8,8 @@ Gatekeeper is pre-1.0. The configuration schema and credential source interface 
 
 ### Added
 
+- **The request log shows where the time went** (`proxy/timings.go`, `gatekeeper_logging.go`) — new fields `tunnel_setup_ms`, `credential_ms`, `upstream_connect_ms`, `upstream_reused` and `upstream_ttfb_ms`. Before, `duration_ms` could not show if a slow request waited for a token exchange, a new connection or the upstream. New API: `RequestLogData.Timings`, `RequestTimings`.
+
 - **A credential can apply to the pages of its own host** (`proxy/page_request.go`, `proxy/proxy.go`) — `allow_same_origin_pages: true` injects a static credential also into a request from a browser page of the same origin, and into an address that a person types. Requests from any other origin still get nothing. The default is `false`. New API: `Credential.AllowSameOriginPages`.
 
 - **The proxy login can be optional** (`proxy/default_user.go`, `config.go`) — `proxy.default_user_env` names an environment variable with a username. A client that sends no proxy password then has the full login, under its own username or this one, on `CONNECT`, on plain HTTP proxy requests and on the Postgres listener. Use it only where the network alone decides who reaches the listeners, for example for a browser that cannot send a login. A wrong proxy password still gets `407`, and requests to the proxy's own paths still need the login. The login stays required when the setting, or its variable, is empty. New API: `Proxy.SetDefaultUser`.

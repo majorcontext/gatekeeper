@@ -120,6 +120,7 @@ type RequestLogData struct {
 	// UpstreamAuthCode is a validated code from a 401 response, when available.
 	UpstreamAuthCode string
 	Duration         time.Duration
+	Timings          RequestTimings
 	Err              error
 	RequestHeaders   http.Header
 	ResponseHeaders  http.Header
