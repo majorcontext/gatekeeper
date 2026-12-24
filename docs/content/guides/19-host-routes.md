@@ -75,6 +75,7 @@ When the upstream cannot be reached, gatekeeper answers `502` and names the rout
 ## Limits
 
 - **Injection opt-out:** a client that ends its proxy username with `;inject=off` uses its own credential, so its requests skip routes and go to the original host. Leave [`proxy.allow_injection_opt_out`](../reference/02-config-file.md#proxyallow_injection_opt_out) `false` when the upstream must see every request.
+- **Browser pages:** a request [from a browser page](../concepts/02-credential-injection.md#requests-from-browser-pages) never goes to the upstream of a route. With `proxy.allow_injection_opt_out: true` it goes to the original host without a credential. Otherwise, or when a credential of the host has `allow_same_origin_pages` and the page is of the same origin, gatekeeper answers `403` with `X-Gatekeeper-Blocked: route`.
 - **Relay and MCP endpoints:** a `/relay/` or `/mcp/` request whose target is a routed request answers `403`.
 - **Other names:** a route matches the host name only. A client that has its own credential can still reach the same server under another name or by IP address. Use a strict [network policy](../concepts/04-network-policy.md) to prevent this.
 - **Network policy:** the original host must be allowed. The policy does not apply to the upstream, because you chose it. Private, loopback, and link-local upstream addresses are allowed on purpose, so a relay can run in the same cluster or on the same machine.

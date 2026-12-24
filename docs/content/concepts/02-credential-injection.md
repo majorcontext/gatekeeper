@@ -154,6 +154,14 @@ credentials:
 
 When multiple credentials share the same header name, placeholder replacement takes priority. If no placeholder matched, auto-injection picks the non-`claude` grant to avoid overriding explicit OAuth flows.
 
+## Requests from browser pages
+
+A page that a browser opens through gatekeeper can send requests to any host. If gatekeeper added a credential to them, the page could act with that credential, and could read the response when the host allows cross-origin reads. Gatekeeper therefore injects nothing into a request that has a `Sec-Fetch-Site` or `Origin` header, whatever its value. The request itself goes upstream unchanged, so pages still load, and the request log has `injection_opt_out=true`. Browsers set these headers, and a page can neither remove nor forge them. Command-line clients such as curl and git do not send them.
+
+This applies to every request of a browser, also to an address that a person types. To use a host in a browser, set [`allow_same_origin_pages`](../reference/02-config-file.md#credentialsallow_same_origin_pages) on its credential. Browsers do not send `Sec-Fetch-Site` to plain `http://` addresses, so some requests to a host with `allow_insecure: true` cannot be recognized. Do not set `allow_insecure` for a host when untrusted pages can open in a browser behind gatekeeper.
+
+The endpoints that the proxy serves itself, `/relay/`, `/mcp/` and `/_aws/credentials`, answer such a request with `403` and `X-Gatekeeper-Blocked: browser-request`. They also refuse a `GET` or `HEAD` whose `Host` is a public DNS name, because a page can point its own name at the proxy. For these methods, use an IP address, `localhost`, a single-label name or a private name such as `proxy.internal`. The exceptions are `/mcp/{token}/` and `/_aws/` with a run token in the request, which a page does not know.
+
 ## Credential stripping
 
 Gatekeeper removes `Proxy-Authorization` and `Proxy-Connection` headers from all forwarded requests. These are hop-by-hop headers used between the client and the proxy — they must never reach the upstream server. Injected credential headers (like `Authorization`) are also redacted in log output to prevent credential leakage.

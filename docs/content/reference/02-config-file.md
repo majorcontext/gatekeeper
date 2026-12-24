@@ -439,6 +439,26 @@ credentials:
 
 Normally, when a client sends the header of one credential, only the credentials on headers it sent are injected. Set `always_inject: true` on companion headers, such as Cloudflare Access service-token headers, that must accompany a client-chosen `Authorization`. An always-injected credential replaces any value the client sent for its header. It does not count as a client selection, so a request that sends none of the host's other credential headers still auto-injects the rest. If an always-injected credential is unavailable, the request is refused.
 
+### credentials[].allow_same_origin_pages
+
+Injects this credential also into a request that a browser page makes to its own origin.
+
+```yaml
+credentials:
+  - host: docs.example.com
+    header: X-Service-Token
+    allow_same_origin_pages: true
+    source: {type: env, var: DOCS_TOKEN}
+```
+
+- **Type:** `bool`
+- **Required:** No
+- **Default:** `false`
+
+Gatekeeper normally injects [nothing into requests from browser pages](../concepts/02-credential-injection.md#requests-from-browser-pages). With this option, a person can open the host in a browser, and its own pages can call it. `Sec-Fetch-Site`, when present, must be `none` or `same-origin`, and `Origin`, when present, must be the scheme, host and port of the request. A page of another site or of a sibling host, a sandboxed frame, and a link from another site get no credential. The other credentials of the host and token substitution stay off for pages.
+
+Set it only for a host that serves no active content from people you do not trust: every page of that origin can use the credential. It applies only to a static credential: with `match`, `postgres` or a `token-exchange` source, the configuration is invalid.
+
 ### credentials[].allow_insecure
 
 Permits injecting the credential into a plain-HTTP request.

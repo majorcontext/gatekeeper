@@ -254,6 +254,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 	// WebSocket upgrades via the stdlib's built-in protocol switch support.
 	reverseProxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			r := withoutPageInjection(r, pr.In)
 			pr.Out.URL.Scheme = "https"
 			connectHost := r.Host
 			if rc := getRunContext(r); rc != nil && rc.HostGatewayIP != "" && isHostGateway(rc, host) {
@@ -307,6 +308,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 		Transport: transport,
 		ModifyResponse: func(resp *http.Response) error {
 			req := resp.Request
+			r := withoutPageInjection(r, req)
 
 			// The destination rejected us: if the credential came from a cache,
 			// drop it so the next request re-resolves rather than replaying a
@@ -559,6 +561,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 			}
 		}
 
+		r := withoutPageInjection(r, req)
 		if p.handleRoute(w, r, req, RequestLogData{
 			RequestID:    innerReqID,
 			Method:       req.Method,

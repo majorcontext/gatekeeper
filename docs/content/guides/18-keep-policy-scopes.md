@@ -151,6 +151,7 @@ Each denial also, when a trace context is present, adds a `policy.denial` span e
 | `restricted-address` | Destination resolves to a link-local, cloud metadata, or other restricted address | `403` |
 | `injection-opt-out` | Client turned injection off and `proxy.allow_injection_opt_out` is `false` | `403` |
 | `route` | A [host route](./19-host-routes.md) covers the request but cannot carry it | `403` |
+| `browser-request` | Request from a browser page to an endpoint that the proxy serves itself | `403` |
 | `host-mismatch` | Request inside a CONNECT tunnel for a host other than the CONNECT target | `421` |
 
 ## Next steps

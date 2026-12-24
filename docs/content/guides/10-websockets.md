@@ -20,7 +20,7 @@ WebSocket connections work through gatekeeper with no special configuration. The
 
 ## Configuration
 
-No additional configuration is needed. Any credential configured for a host applies to WebSocket upgrade requests to that host:
+No additional configuration is needed. Any credential configured for a host applies to WebSocket upgrade requests to that host, except a handshake with an `Origin` header, which [comes from a browser page](../concepts/02-credential-injection.md#requests-from-browser-pages):
 
 ```yaml
 proxy:
