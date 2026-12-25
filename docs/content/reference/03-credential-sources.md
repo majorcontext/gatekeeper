@@ -523,8 +523,8 @@ When there is no token, gatekeeper selects the host's static credentials as if t
 | `credential_skip_reason` | Meaning |
 |---|---|
 | `timeout` | The exchange took longer than 2 seconds |
-| `refused` | The STS answered with a `4xx` status |
-| `error` | Any other failure, such as a network error, a `5xx` status, or an invalid response |
+| `refused` | The STS answered with a `4xx` status other than `408` and `429` |
+| `error` | Any other failure, such as a network error, a `408`, `429` or `5xx` status, or an invalid response. A failure before the exchange, such as a missing proxy password, is logged at debug level |
 | `declined` | The STS [declined](../../token-exchange-endpoint.md#decline-http-400) with `gatekeeper_fallback: "default"` |
 
 Gatekeeper keeps a failure for 5 seconds for the same subject, actor, and resource, and then tries again. Concurrent requests share one exchange, and a client that disconnects does not end it. A decline is kept for 1 minute, as for any rule. An empty or `bot_subject` subject starts no exchange and has no skip reason.

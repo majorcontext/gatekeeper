@@ -189,6 +189,29 @@ func TestOptionalTokenExchange_TimeoutDeclines(t *testing.T) {
 	})
 }
 
+func TestOptionalTokenExchange_LogsALocalError(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	resolve, err := resolveTokenExchange(CredentialConfig{Host: "api.example.com", Grant: "identity", Source: SourceConfig{
+		Type: "token-exchange", Endpoint: "https://sts.example.com/token", ClientID: "gk", ClientSecret: "s",
+		SubjectFrom: "proxy-auth", ActorTokenFrom: "proxy-auth-password", Optional: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "https://api.example.com/", nil)
+	_, err = resolve(t.Context(), req, req, "api.example.com")
+	var declined *proxy.ResolverDeclined
+	if !errors.As(err, &declined) || declined.SkipReason != "error" {
+		t.Fatalf("err = %v, want a decline with reason error", err)
+	}
+	if !strings.Contains(logs.String(), "requires a proxy auth password") {
+		t.Errorf("logs = %q, want the cause", logs.String())
+	}
+}
+
 func TestOptional_Validation(t *testing.T) {
 	te := SourceConfig{Type: "token-exchange", Endpoint: "https://sts.example.com/token", ClientID: "gk", ClientSecret: "s", SubjectFrom: "proxy-auth", Optional: true}
 	explicit := te

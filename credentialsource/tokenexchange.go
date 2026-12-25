@@ -77,7 +77,8 @@ func (e *TokenExchangeNotFound) Error() string {
 // TokenExchangeFailed reports a failed exchange of an optional source. It
 // holds no text from the STS, which can echo a token.
 type TokenExchangeFailed struct {
-	// Reason is "timeout", "refused" (the STS answered 4xx) or "error".
+	// Reason is "timeout", "refused" or "error". An STS that answers 408 or
+	// 429 did not refuse the exchange, so that is an "error".
 	Reason string
 }
 
@@ -91,7 +92,10 @@ func newTokenExchangeFailed(err error) *TokenExchangeFailed {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return &TokenExchangeFailed{Reason: "timeout"}
-	case errors.As(err, &notFound), errors.As(err, &status) && status.status >= 400 && status.status < 500:
+	case errors.As(err, &notFound):
+		return &TokenExchangeFailed{Reason: "refused"}
+	case errors.As(err, &status) && status.status >= 400 && status.status < 500 &&
+		status.status != http.StatusRequestTimeout && status.status != http.StatusTooManyRequests:
 		return &TokenExchangeFailed{Reason: "refused"}
 	}
 	return &TokenExchangeFailed{Reason: "error"}

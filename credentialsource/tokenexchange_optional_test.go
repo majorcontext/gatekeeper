@@ -56,6 +56,8 @@ func TestOptionalTokenExchange_KeepsAFailureForFiveSeconds(t *testing.T) {
 			return stsAnswer(403, `{"error":"access_denied","subject_token":"alice-secret"}`)
 		}},
 		{"404", "refused", 0, func(*http.Request) (*http.Response, error) { return stsAnswer(404, `{}`) }},
+		{"408", "error", 0, func(*http.Request) (*http.Response, error) { return stsAnswer(408, `{}`) }},
+		{"429", "error", 0, func(*http.Request) (*http.Response, error) { return stsAnswer(429, `{}`) }},
 		{"500", "error", 0, func(*http.Request) (*http.Response, error) { return stsAnswer(500, "alice-secret") }},
 		{"no token", "error", 0, func(*http.Request) (*http.Response, error) { return stsAnswer(200, `{}`) }},
 		{"network", "error", 0, func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") }},

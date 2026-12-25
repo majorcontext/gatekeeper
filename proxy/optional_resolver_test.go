@@ -132,6 +132,48 @@ func TestOptionalResolverOutrankedByStaticCredential(t *testing.T) {
 	runContractHTTP(t, row.normalized())
 }
 
+// Requests that miss the match fall through to the wildcard rule, so the host
+// trusts X-Identity and a client must not reach it with its own value by
+// satisfying the match.
+func TestOptionalWildcardRuleAppliesBesideAMatchOnlyHost(t *testing.T) {
+	creds := func(k hostKeys, always bool) map[string][]CredentialHeader {
+		rule := optionalIdentity(k, "")
+		rule.Host, rule.AlwaysInject = "*.example.com", always
+		matched := staticFor(k, "X-Api-Key", "real-key")
+		matched.Match = &RequestMatch{Header: "X-Api-Key"}
+		return map[string][]CredentialHeader{rule.Host: {rule}, k.h: {matched}}
+	}
+	for _, tc := range []struct {
+		name   string
+		always bool
+		want   map[string]string
+	}{
+		{"always_inject", true, map[string]string{"X-Api-Key": "real-key", "X-Identity": "signed-identity"}},
+		{"not always_inject", false, map[string]string{"X-Api-Key": "real-key"}},
+	} {
+		row := contractRow{
+			host: "svc.example.com", plainHTTPOK: true, want: tc.want,
+			headers: map[string]string{"X-Identity": "forged", "X-Api-Key": "placeholder"},
+		}
+		t.Run(tc.name+"/proxy", func(t *testing.T) {
+			row := row
+			row.proxy = func(p *Proxy, k hostKeys, _ *atomic.Int32) {
+				for _, entries := range creds(k, tc.always) {
+					mustSetEntry(p, entries[0])
+				}
+			}
+			runContractHTTP(t, row.normalized())
+		})
+		t.Run(tc.name+"/run context", func(t *testing.T) {
+			row := row
+			row.rc = func(k hostKeys) *RunContextData {
+				return &RunContextData{Policy: "permissive", Credentials: creds(k, tc.always)}
+			}
+			runContractHTTP(t, row.normalized())
+		})
+	}
+}
+
 func TestOptionalResolverOnProxyEndpoints(t *testing.T) {
 	for _, tc := range []struct {
 		target, skipReason string

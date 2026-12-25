@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -74,6 +75,8 @@ func newTokenExchangeResolver(cfg tokenExchangeResolverConfig) proxy.CredentialR
 			var failed *credentialsource.TokenExchangeFailed
 			if errors.As(err, &failed) {
 				skipReason = failed.Reason
+			} else {
+				slog.DebugContext(ctx, "optional token exchange gave no result", "subsystem", "proxy", "host", host, "grant", cfg.Grant, "error", err)
 			}
 			return nil, &proxy.ResolverDeclined{Grant: cfg.Grant, SkipReason: skipReason}
 		}
