@@ -109,6 +109,8 @@ Answer `404` when the subject has no credential for the target, for example a us
 
 Gatekeeper treats any other non-200 HTTP response as a failure. It reads up to 200 bytes of the response body for error logging. The request that triggered the exchange receives an HTTP 502 Bad Gateway response from the proxy.
 
+A rule with `optional: true` is different. Its request goes out with the host's other credentials, and gatekeeper logs a reason but no part of your response. It waits at most 2 seconds for your answer, and it does not repeat a failed exchange, a `404` included, for the same subject, actor, and resource for 5 seconds.
+
 **Important:** Do not echo request parameters (especially `actor_token`) in error response bodies. Gatekeeper includes the STS error body in log messages, so sensitive values like the caller's API key would appear in proxy logs.
 
 Use standard OAuth error responses for debugging clarity:

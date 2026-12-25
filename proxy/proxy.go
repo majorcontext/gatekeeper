@@ -136,6 +136,7 @@ type RequestLogData struct {
 	InjectedHeaders         map[string]bool // Lower-cased header names that were injected
 	Grants                  []string        // Credential grant names that were injected
 	InjectionOptOut         bool            // True if the client turned credential injection off
+	CredentialSkipReason    string          // Why an optional credential is missing: "timeout", "refused", "error" or "declined"
 	RouteUpstream           string          // Host of the route upstream that received the request, empty if not routed
 	Denied                  bool            // True if request was denied by network/keep policy
 	DenyReason              string          // Why the request was denied (e.g., "network_policy", "keep_policy")
@@ -205,7 +206,9 @@ type Credential struct {
 	// AllowInsecure permits injection into plain HTTP requests.
 	AllowInsecure bool `yaml:"allow_insecure,omitempty"`
 	// AlwaysInject injects this credential on every matching request, even when
-	// the client's own headers select a different credential on the host.
+	// the client's own headers select a different credential on the host. On a
+	// resolver without Match, the host's other credentials are chosen as if
+	// the resolver were absent, and its result is added to them.
 	AlwaysInject bool `yaml:"always_inject,omitempty"`
 	// AllowSameOriginPages injects this credential also into a request that a
 	// browser page makes to its own origin.
@@ -217,6 +220,11 @@ type Credential struct {
 	// request that selects it is refused. Every consumer must read
 	// credentials through getCredentialsForRequest.
 	Unavailable bool `yaml:"-"`
+	// Empty marks an Unavailable credential that the operator left empty on
+	// purpose. The identity of an AlwaysInject resolver with Source.Optional
+	// stands in for it: a request that carries the identity is sent without
+	// this credential and without a client value for its header.
+	Empty bool `yaml:"-"`
 
 	// Invalidate drops cached state that produced Value when the destination
 	// rejects the credential or reports an exhausted allowance.
@@ -226,6 +234,13 @@ type Credential struct {
 	InvalidateWithStatus func(int) `yaml:"-"`
 
 	UpgradeHint UpgradeHint `yaml:"-"`
+
+	// companion marks the result of an AlwaysInject resolver. A client value
+	// for its header selects nothing.
+	companion bool
+	// withheld marks an Empty credential that an identity stands in for. It
+	// is selected like any other, and its header is removed, not written.
+	withheld bool
 }
 
 // CredentialHeader is the resolved-header name for Credential.
@@ -264,6 +279,11 @@ type SourceConfig struct {
 	ActorTokenType       string `yaml:"actor_token_type,omitempty"`
 	BotSubject           string `yaml:"bot_subject,omitempty"`
 	StaticFallback       string `yaml:"static_fallback,omitempty"`
+	// Optional lets a request proceed without this token-exchange credential
+	// when it cannot be resolved. The proxy then never forwards a client value
+	// for its header. A custom resolver reports the missing credential with
+	// *ResolverDeclined.
+	Optional bool `yaml:"optional,omitempty"`
 }
 
 // PostgresCredentialConfig configures a Postgres credential resolver.

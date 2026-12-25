@@ -468,7 +468,7 @@ func (s *Server) loadCredentials(ctx context.Context, cfg *Config) (err error) {
 				s.proxy.SetPostgresResolver(e.cred.Host, proxy.NewUnavailablePostgresResolver())
 			} else {
 				placeholder := credentialHeader(e.cred, e.header, "")
-				placeholder.Unavailable = true
+				placeholder.Unavailable, placeholder.Empty = true, empty
 				if err := s.proxy.SetCredentialEntry(placeholder); err != nil {
 					return fmt.Errorf("credential for %s: %w", e.cred.Host, err)
 				}

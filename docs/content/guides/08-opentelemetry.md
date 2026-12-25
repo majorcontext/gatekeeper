@@ -58,11 +58,11 @@ Each span includes attributes:
 - `proxy.request.type` — one of `connect`, `mcp`, `relay`, `http`
 - `http.response.status_code` — response status (not set for hijacked CONNECT connections)
 
-A `request.complete` event is added to each span with detailed context: `request_id`, `duration_ms`, `credential_injected`, `injected_headers`, `grants`, `injection_opt_out`, `route_upstream`, `denied`, `deny_reason`, and, when available, `upstream_auth_code`.
+A `request.complete` event is added to each span with detailed context: `request_id`, `duration_ms`, `credential_injected`, `injected_headers`, `grants`, `injection_opt_out`, `credential_skip_reason`, `route_upstream`, `denied`, `deny_reason`, and, when available, `upstream_auth_code`.
 
 ## Metrics
 
-Four instruments are registered under the `gatekeeper` meter:
+Five instruments are registered under the `gatekeeper` meter:
 
 | Metric                        | Type          | Description                  | Attributes                                           |
 |-------------------------------|---------------|------------------------------|------------------------------------------------------|
@@ -70,6 +70,7 @@ Four instruments are registered under the `gatekeeper` meter:
 | `proxy.request.count`         | Counter       | Total proxy requests         | Same as above                                        |
 | `proxy.credential.injections` | Counter       | Credential injection count   | `server.address`, `proxy.credential.header`          |
 | `proxy.policy.denials`        | Counter       | Policy denial count          | `proxy.policy.scope`, `proxy.policy.rule`            |
+| `proxy.credential.skips`      | Counter       | Requests sent without an optional credential | `server.address`, `proxy.credential.skip_reason` |
 
 ## Logs
 

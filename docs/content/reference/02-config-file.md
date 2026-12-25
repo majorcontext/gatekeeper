@@ -204,7 +204,7 @@ HTTPS_PROXY='http://alice;inject=off:my-secret-token@127.0.0.1:9080' \
   curl -H "Authorization: Bearer $MY_TOKEN" https://api.github.com/user
 ```
 
-The opt-out applies to each request sent through that proxy URL. Gatekeeper then runs no credential resolver, injects no header, substitutes no token, applies no `add_headers` or `remove_headers`, and sends the client's own headers upstream. Network policy, Keep policy, TLS interception, and request logs are unchanged. The request log has `injection_opt_out=true`, and `user_id` has no suffix. The opt-out has no effect on relay endpoints or on the Postgres listener. A request with the opt-out also skips [`routes`](#routes) and goes to the original host.
+The opt-out applies to each request sent through that proxy URL. Gatekeeper then runs no credential resolver, injects no header, substitutes no token, applies no `add_headers` or `remove_headers`, and sends the client's own headers upstream, except the header of an [`optional`](./03-credential-sources.md#optional) token exchange. Network policy, Keep policy, TLS interception, and request logs are unchanged. The request log has `injection_opt_out=true`, and `user_id` has no suffix. The opt-out has no effect on relay endpoints or on the Postgres listener. A request with the opt-out also skips [`routes`](#routes) and goes to the original host.
 
 When the setting is `false`, a request with the suffix answers `403` with the header `X-Gatekeeper-Blocked: injection-opt-out`. Leave it `false` when you rely on injection to replace every credential a client sends to a host, or on a route to inspect every request.
 
@@ -466,6 +466,10 @@ credentials:
 - **Default:** `false`
 
 Normally, when a client sends the header of one credential, only the credentials on headers it sent are injected. Set `always_inject: true` on companion headers, such as Cloudflare Access service-token headers, that must accompany a client-chosen `Authorization`. An always-injected credential replaces any value the client sent for its header. It does not count as a client selection, so a request that sends none of the host's other credential headers still auto-injects the rest. If an always-injected credential is unavailable, the request is refused.
+
+An always-injected static credential also accompanies the result of a `token-exchange` rule and a credential that [`match`](#credentialsmatch) selected, unless one of them writes the same header.
+
+On a `token-exchange` rule without `match`, gatekeeper selects the host's other credentials as if the rule were absent, and adds the exchanged token to them. The token wins its header over a static credential, but not over a credential that `match` selected. A client value for the header selects nothing. As for any `token-exchange` rule, a static credential on a more specific host pattern turns the rule off.
 
 ### credentials[].allow_same_origin_pages
 

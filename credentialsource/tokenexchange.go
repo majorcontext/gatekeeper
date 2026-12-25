@@ -26,6 +26,10 @@ type TokenExchangeConfig struct {
 	Resource         string // Target resource URI (e.g., "https://api.github.com")
 	SubjectTokenType string // Subject token type URI (defaults to access_token type)
 	ActorTokenType   string // Actor token type URI (defaults to access_token type)
+	// Optional bounds an exchange to 2 seconds and keeps a failure for 5
+	// seconds, so an unavailable STS does not delay every request.
+	// ResolveToken then reports a failure as *TokenExchangeFailed.
+	Optional bool
 }
 
 // TokenExchangeResponse is the STS response per RFC 8693 §2.2.1.
@@ -70,6 +74,33 @@ func (e *TokenExchangeNotFound) Error() string {
 	return "token exchange returned 404: " + e.Description
 }
 
+// TokenExchangeFailed reports a failed exchange of an optional source. It
+// holds no text from the STS, which can echo a token.
+type TokenExchangeFailed struct {
+	// Reason is "timeout", "refused" or "error". An STS that answers 408 or
+	// 429 did not refuse the exchange, so that is an "error".
+	Reason string
+}
+
+func (e *TokenExchangeFailed) Error() string {
+	return "optional token exchange failed: " + e.Reason
+}
+
+func newTokenExchangeFailed(err error) *TokenExchangeFailed {
+	var status *tokenStatusError
+	var notFound *TokenExchangeNotFound
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return &TokenExchangeFailed{Reason: "timeout"}
+	case errors.As(err, &notFound):
+		return &TokenExchangeFailed{Reason: "refused"}
+	case errors.As(err, &status) && status.status >= 400 && status.status < 500 &&
+		status.status != http.StatusRequestTimeout && status.status != http.StatusTooManyRequests:
+		return &TokenExchangeFailed{Reason: "refused"}
+	}
+	return &TokenExchangeFailed{Reason: "error"}
+}
+
 // ExchangedToken is a token that ResolveToken returns.
 type ExchangedToken struct {
 	AccessToken string
@@ -86,6 +117,7 @@ type TokenExchangeSource struct {
 	resource         string
 	subjectTokenType string
 	actorTokenType   string
+	optional         bool
 	client           *http.Client
 
 	// invalidateCooldown bounds how often a given key may be evicted by
@@ -114,10 +146,14 @@ type cachedToken struct {
 	accessToken string
 	upgrade     UpgradeHint
 	declined    bool
+	failed      *TokenExchangeFailed
 	expiresAt   time.Time
 }
 
 func (c cachedToken) result() (ExchangedToken, error) {
+	if c.failed != nil {
+		return ExchangedToken{}, c.failed
+	}
 	if c.declined {
 		return ExchangedToken{}, &TokenExchangeDeclined{Upgrade: c.upgrade}
 	}
@@ -139,6 +175,7 @@ func NewTokenExchangeSource(cfg TokenExchangeConfig) *TokenExchangeSource {
 		clientID:            cfg.ClientID,
 		clientSecret:        cfg.ClientSecret,
 		resource:            cfg.Resource,
+		optional:            cfg.Optional,
 		subjectTokenType:    subjectTokenType,
 		actorTokenType:      actorTokenType,
 		client:              &http.Client{Timeout: 30 * time.Second},
@@ -364,6 +401,13 @@ const defaultInvalidateCooldown = 10 * time.Second
 
 const maxPendingUnauthorized = 4096
 
+// optionalExchangeTimeout and optionalFailureTTL bound what an unavailable STS
+// costs the requests that can proceed without its token.
+const (
+	optionalExchangeTimeout = 2 * time.Second
+	optionalFailureTTL      = 5 * time.Second
+)
+
 // maxCachedTokens bounds a cache whose keys can hold client-chosen paths.
 const maxCachedTokens = 4096
 
@@ -457,12 +501,20 @@ func (s *TokenExchangeSource) resolveKey(ctx context.Context, ck tokenCacheKey, 
 		//
 		// The winning goroutine's requestID is forwarded to the STS call.
 		// Callers coalesced by singleflight do not each get a correlated STS entry.
-		result, err := s.exchange(context.WithoutCancel(ctx), ck, requestID, upstreamUnauthorized)
+		exchangeCtx := context.WithoutCancel(ctx)
+		if s.optional {
+			var cancel context.CancelFunc
+			exchangeCtx, cancel = context.WithTimeout(exchangeCtx, optionalExchangeTimeout)
+			defer cancel()
+		}
+		result, err := s.exchange(exchangeCtx, ck, requestID, upstreamUnauthorized)
 		var entry cachedToken
 		var declined *TokenExchangeDeclined
 		switch {
 		case errors.As(err, &declined):
 			entry = cachedToken{declined: true, upgrade: declined.Upgrade}
+		case err != nil && s.optional:
+			entry = cachedToken{failed: newTokenExchangeFailed(err)}
 		case err != nil:
 			return nil, err
 		default:
@@ -470,6 +522,9 @@ func (s *TokenExchangeSource) resolveKey(ctx context.Context, ck tokenCacheKey, 
 		}
 
 		ttl := maxTokenTTL
+		if entry.failed != nil {
+			ttl = optionalFailureTTL
+		}
 		if result != nil {
 			if advertised := time.Duration(result.ExpiresIn) * time.Second; advertised > 0 && advertised < ttl {
 				ttl = advertised
@@ -487,8 +542,9 @@ func (s *TokenExchangeSource) resolveKey(ctx context.Context, ck tokenCacheKey, 
 		// Otherwise this token may predate the rotation that prompted the
 		// invalidation, and writing it would re-stale the entry that was just
 		// cleared. The caller still gets this token; only the caching is skipped.
+		// A failure holds no token, so it is always kept.
 		entry.expiresAt = now.Add(ttl)
-		if s.cacheGen == gen {
+		if s.cacheGen == gen || entry.failed != nil {
 			if len(s.cache) >= maxCachedTokens {
 				for key := range s.cache {
 					delete(s.cache, key)

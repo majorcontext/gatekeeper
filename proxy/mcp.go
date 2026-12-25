@@ -474,6 +474,8 @@ func (p *Proxy) handleMCPRelay(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	p.dropOptionalHeader(r, proxyReq, lookupHostForURL(targetURL), injectedHeaders)
+
 	slog.Debug("MCP relay forwarding", "server", serverName, "method", proxyReq.Method, "url", targetURL.String())
 
 	// Send request to actual MCP server using the reused client

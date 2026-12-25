@@ -16,6 +16,9 @@ func resolveSource(cfg SourceConfig) (credentialsource.CredentialSource, error) 
 	if cfg.StaticFallback != "" && cfg.Type != "token-exchange" {
 		return nil, fmt.Errorf("%s source: static_fallback applies only to token-exchange sources", cfg.Type)
 	}
+	if cfg.Optional && cfg.Type != "token-exchange" {
+		return nil, fmt.Errorf("%s source: optional applies only to token-exchange sources", cfg.Type)
+	}
 	switch cfg.Type {
 	case "env":
 		if cfg.Var == "" {

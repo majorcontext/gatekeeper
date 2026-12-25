@@ -425,6 +425,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		ClientAddr:      r.RemoteAddr,
 		InjectedHeaders: credResult.InjectedHeaders,
 		Grants:          credResult.Grants,
+
+		CredentialSkipReason: resolved.skipReason,
 	}
 
 	if err != nil {

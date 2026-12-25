@@ -177,6 +177,8 @@ func (p *Proxy) handleRelay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	logBase.CredentialSkipReason = resolved.skipReason
+
 	if p.refusesCleartextInjection(r, targetURL.Scheme, host, resolved.creds) {
 		p.logExit(r, logBase, start, http.StatusForbidden, func(d *RequestLogData) {
 			d.Denied = true

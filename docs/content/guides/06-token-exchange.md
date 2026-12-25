@@ -98,6 +98,7 @@ curl --cacert ca.crt https://api.github.com/user
 | `actor_token_type`   | No             | `urn:ietf:params:oauth:token-type:access_token`        | Token type URI for the actor token                       |
 | `bot_subject`        | No             | `""` (disabled)                                        | A sentinel subject value that falls through to the next credential rule instead of an STS exchange -- see [Bot/service fallback](#botservice-fallback) below |
 | `static_fallback`    | No             | `auto`                                                 | `explicit` limits the fallthrough to static credentials the client names by header, and refuses the request with `403` otherwise -- see below |
+| `optional`           | No             | `false`                                                | Sends the request without this credential when the exchange fails, takes longer than 2 seconds, or declines -- see the [`optional` reference](../reference/03-credential-sources.md#optional) |
 
 ## Bot/service fallback
 

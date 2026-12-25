@@ -28,5 +28,16 @@ func tokenResponseError(label string, status int, body []byte) error {
 	if len(msg) > 200 {
 		msg = msg[:200]
 	}
-	return fmt.Errorf("%s returned %d: %s", label, status, msg)
+	return &tokenStatusError{label: label, status: status, body: msg}
+}
+
+// tokenStatusError reports an unwanted status of a token endpoint.
+type tokenStatusError struct {
+	label  string
+	status int
+	body   string
+}
+
+func (e *tokenStatusError) Error() string {
+	return fmt.Sprintf("%s returned %d: %s", e.label, e.status, e.body)
 }

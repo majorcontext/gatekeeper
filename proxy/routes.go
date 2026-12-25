@@ -317,10 +317,14 @@ func (in routedRequest) forwardedHost() string {
 	return in.lookupHost()
 }
 
-// setsRouteHeader folds "_" to "-", because a CGI-style server cannot tell
-// the two apart.
+// foldHeaderName folds "_" to "-", because a CGI-style server cannot tell the
+// two apart.
+func foldHeaderName(name string) string {
+	return strings.ToLower(strings.ReplaceAll(name, "_", "-"))
+}
+
 func setsRouteHeader(name string) bool {
-	switch strings.ToLower(strings.ReplaceAll(name, "_", "-")) {
+	switch foldHeaderName(name) {
 	case "authorization", "proxy-authorization", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto":
 		return true
 	}
@@ -394,6 +398,7 @@ func (p *Proxy) rewriteRouted(pr *httputil.ProxyRequest, rt *route, in routedReq
 	for _, name := range p.captureRequestHeaders {
 		out.Header.Del(name)
 	}
+	p.dropOptionalHeader(in.ctxReq, out, in.lookupHost(), nil)
 	out.Header.Set("X-Forwarded-Host", in.forwardedHost())
 	out.Header.Set("X-Forwarded-Proto", in.scheme)
 	out.Header.Set("X-Request-Id", in.log.RequestID)

@@ -110,6 +110,7 @@ type outboundPrep struct {
 // Substitution targets out, so logs built from in keep the placeholder.
 func (p *Proxy) prepareOutbound(in, out *http.Request, o outboundPrep) credentialInjectionResult {
 	credResult := mergeCredentialInjectionResults(o.bundle, injectCredentials(out, o.creds, o.host, out.Method, o.path, o.bundle.InjectedHeaders))
+	p.dropOptionalHeader(in, out, o.lookupHost, credResult.InjectedHeaders)
 	legacyPolicy := p.legacyCredentialPolicy(in, o.lookupHost, credResult.InjectedHeaders)
 	applyCredentialTransforms(out, legacyPolicy, credResult.InjectedHeaders)
 	for _, credential := range credResult.Injected {
@@ -254,6 +255,11 @@ type credentialResolverEntry struct {
 	// request. An unmatched entry is always the last of its host's entries.
 	match      *RequestMatch
 	credential *CredentialHeader
+	// header, alwaysInject and optional carry the policy of an unmatched
+	// credential.
+	header       string
+	alwaysInject bool
+	optional     bool
 }
 
 // getCredentialResolver returns the first dynamic resolver for a host; see
@@ -309,7 +315,7 @@ func selectCredentialWinners(req *http.Request, creds []CredentialHeader, reserv
 	clientSent := make(map[string]bool, len(creds))
 	for _, c := range creds {
 		key := strings.ToLower(c.Name)
-		if reserved[key] {
+		if reserved[key] || c.companion {
 			continue
 		}
 		if req.Header.Get(c.Name) != "" {
@@ -416,6 +422,10 @@ func injectCredentials(req *http.Request, creds []CredentialHeader, host, method
 		if w, ok := winners[key]; !ok || w != i {
 			continue
 		}
+		if c.withheld {
+			req.Header.Del(c.Name)
+			continue
+		}
 		req.Header.Set(c.Name, c.Value)
 		injected[key] = true
 		injectedCreds = append(injectedCreds, c)
@@ -510,14 +520,16 @@ func (p *Proxy) getCredentialsForRequest(ctxReq, innerReq *http.Request, host, p
 	}
 	winners, _ := selectCredentialWinners(innerReq, resolved.creds, nil)
 	for _, i := range winners {
-		if c := resolved.creds[i]; c.Unavailable {
+		if c := resolved.creds[i]; c.Unavailable && !c.withheld {
 			return resolvedCredentials{}, &CredentialRequiredError{Grant: c.Grant, Host: host, Unavailable: true}
 		}
 	}
 	return resolved, nil
 }
 
-func (p *Proxy) resolveCredentialsForRequest(ctxReq, innerReq *http.Request, host, path string) (resolvedCredentials, error) {
+// resolveSelectedCredentials resolves the credentials that apply without the
+// companion resolver of the host.
+func (p *Proxy) resolveSelectedCredentials(ctxReq, innerReq *http.Request, host, path string) (resolvedCredentials, error) {
 	if rc := getRunContext(ctxReq); rc != nil {
 		return p.resolveRunContextCredentials(ctxReq, innerReq, host, path, rc)
 	}
@@ -527,7 +539,7 @@ func (p *Proxy) resolveCredentialsForRequest(ctxReq, innerReq *http.Request, hos
 	if selected >= 0 {
 		entry = entries[selected]
 	}
-	if entry.resolve == nil {
+	if entry.resolve == nil || entry.alwaysInject {
 		// No rule applies, so no resolver runs; the headers every declared
 		// rule consumes must still not reach upstream.
 		stripDeclared(innerReq, allEntries, nil)
@@ -581,12 +593,12 @@ func (p *Proxy) resolveCredentialsForRequest(ctxReq, innerReq *http.Request, hos
 	if errors.As(resolveErr, &declined) {
 		statics := p.getCredentials(host)
 		if declined.ExplicitOnly {
-			statics = namedByClient(sentBefore, innerReq, statics)
+			statics = explicitStatics(sentBefore, innerReq, statics)
 			if len(statics) == 0 {
 				return resolvedCredentials{}, &CredentialRequiredError{Grant: declined.Grant, Host: host, Reason: declined.Reason}
 			}
 		}
-		return finish(resolvedCredentials{creds: statics, declined: declined}), nil
+		return finish(resolvedCredentials{creds: statics, declined: declined, skipReason: declined.SkipReason}), nil
 	}
 	if resolveErr != nil {
 		return resolvedCredentials{}, resolveErr
@@ -600,7 +612,7 @@ func (p *Proxy) resolveCredentialsForRequest(ctxReq, innerReq *http.Request, hos
 		// Read static credentials after the resolver has run, not before: a
 		// token refresh landing while a slow resolver was out must be seen.
 		if entry.credential != nil {
-			return finish(resolvedCredentials{creds: resolved}), nil
+			return finish(matchedCredentials(resolved, p.getCredentials(host))), nil
 		}
 		return finish(resolvedCredentials{creds: withRequestedStatics(sentBefore, innerReq, resolved, p.getCredentials(host))}), nil
 	}
@@ -660,7 +672,7 @@ func (p *Proxy) resolveRunContextCredentials(ctxReq, innerReq *http.Request, hos
 	subjectEntries := append(skipped, entries...)
 	finish := func(result resolvedCredentials) resolvedCredentials {
 		keep := ""
-		if credential.Resolver != nil {
+		if credential.Resolver != nil && (matched || !credential.AlwaysInject) {
 			keep = credential.Source.SubjectHeader
 		}
 		stripRunContextSubjectHeaders(innerReq, subjectEntries, keep)
@@ -673,9 +685,9 @@ func (p *Proxy) resolveRunContextCredentials(ctxReq, innerReq *http.Request, hos
 	if !matched {
 		statics = staticRunContextCredentials(entries)
 	}
-	if credential.Resolver == nil {
+	if credential.Resolver == nil || (!matched && credential.AlwaysInject) {
 		if matched {
-			return finish(resolvedCredentials{creds: []CredentialHeader{credential}}), nil
+			return finish(matchedCredentials([]CredentialHeader{credential}, statics)), nil
 		}
 		return finish(resolvedCredentials{creds: statics}), nil
 	}
@@ -699,19 +711,19 @@ func (p *Proxy) resolveRunContextCredentials(ctxReq, innerReq *http.Request, hos
 		return finish(resolvedCredentials{creds: statics}), nil
 	}
 	if matched {
-		return finish(resolvedCredentials{creds: resolved}), nil
+		return finish(matchedCredentials(resolved, statics)), nil
 	}
 	return finish(resolvedCredentials{creds: withRequestedStatics(sentBefore, innerReq, resolved, statics)}), nil
 }
 
 func runContextCredentialFallback(req *http.Request, credential CredentialHeader, statics []CredentialHeader, sentBefore map[string]bool, declined *ResolverDeclined) (resolvedCredentials, error) {
 	if declined.ExplicitOnly {
-		statics = namedByClient(sentBefore, req, statics)
+		statics = explicitStatics(sentBefore, req, statics)
 		if len(statics) == 0 {
 			return resolvedCredentials{}, &CredentialRequiredError{Grant: declined.Grant, Host: credential.Host, Reason: declined.Reason}
 		}
 	}
-	return resolvedCredentials{creds: statics, declined: declined}, nil
+	return resolvedCredentials{creds: statics, declined: declined, skipReason: declined.SkipReason}, nil
 }
 
 func unmatchedRunContextCredentials(credentials map[string][]CredentialHeader, host string) []CredentialHeader {
@@ -811,7 +823,8 @@ func (p *Proxy) getCredentialBundlesForRequest(ctxReq *http.Request) []credentia
 }
 
 // withRequestedStatics appends the static credentials the client asked for by
-// sending their header, and that the resolver did not answer for.
+// sending their header, or that are marked AlwaysInject, and that the resolver
+// did not answer for.
 //
 // Scoped to headers the client actually sent, because injectCredentials falls
 // back to auto-injecting every credential it is given when a request carries
@@ -841,7 +854,8 @@ func withRequestedStatics(sentBefore map[string]bool, req *http.Request, resolve
 	}
 	merged := resolved
 	for _, c := range static {
-		if answered[strings.ToLower(c.Name)] || !sentBefore[strings.ToLower(c.Name)] || req.Header.Get(c.Name) == "" {
+		requested := sentBefore[strings.ToLower(c.Name)] && req.Header.Get(c.Name) != ""
+		if answered[strings.ToLower(c.Name)] || (!requested && !c.AlwaysInject) {
 			continue
 		}
 		if len(merged) == len(resolved) {

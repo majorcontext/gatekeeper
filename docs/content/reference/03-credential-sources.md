@@ -31,7 +31,7 @@ Sources that authenticate with ambient cloud credentials retry a failed first fe
 
 Sources with a configured key do not retry inside the startup window: `gcp-service-account` with `private_key_path` or `private_key_env`, and `github-app`. `env`, `static`, and `process` sources do not retry inside it either.
 
-An `env` source whose variable is set but empty is off on purpose. Gatekeeper logs `credential is empty, nothing to inject` once at INFO and does not retry. A request that would inject that credential still gets a 403. A variable that is not set at all is a failed fetch.
+An `env` source whose variable is set but empty is off on purpose. Gatekeeper logs `credential is empty, nothing to inject` once at INFO and does not retry. A request that would inject that credential still gets a 403, unless the identity of an [`optional`](#optional) token exchange stands in for it. A variable that is not set at all is a failed fetch.
 
 Any other failed fetch does not stop startup. Gatekeeper logs `credential fetch failed at startup` at ERROR with the host, grant, and source type (never the value), starts without that credential, and retries in the background with the same backoff, capped at 60 seconds. A request that would inject that credential gets a 403 "credential unavailable" until a fetch succeeds; no broader rule or other credential applies to it. A request that would inject only the host's healthy credentials, for example one that names their headers, is served. Configuration errors (an invalid config, an unknown source type, a bad header) still stop startup. A source that is a refreshing source continues with its normal refresh loop after the first success.
 
@@ -484,6 +484,60 @@ Target resource URI included in the token exchange request.
 - **Type:** `string`
 - **Required:** No
 - **Default:** —
+
+### optional
+
+Lets a request proceed without this credential. Use it for an identity header that adds information to a request which the host's other credentials already authorize.
+
+```yaml
+credentials:
+  - host: api.example.com
+    header: CF-Access-Client-Id
+    always_inject: true
+    source: {type: env, var: ACCESS_CLIENT_ID}
+  - host: api.example.com
+    header: CF-Access-Client-Secret
+    always_inject: true
+    source: {type: env, var: ACCESS_CLIENT_SECRET}
+  - host: api.example.com
+    source: {type: env, var: API_TOKEN}
+  - host: api.example.com
+    header: X-Identity
+    always_inject: true
+    source:
+      type: token-exchange
+      endpoint: https://sts.example.com/token
+      client_id: gatekeeper
+      client_secret_env: STS_CLIENT_SECRET
+      subject_from: proxy-auth
+      resource: https://api.example.com
+      optional: true
+```
+
+- **Type:** `bool`
+- **Required:** No
+- **Default:** `false`, which fails the request with `502` when the exchange fails
+
+When there is no token, gatekeeper selects the host's static credentials as if the rule were absent. The request log and the `proxy.credential.skips` counter give the reason:
+
+| `credential_skip_reason` | Meaning |
+|---|---|
+| `timeout` | The exchange took longer than 2 seconds |
+| `refused` | The STS answered with a `4xx` status other than `408` and `429` |
+| `error` | Any other failure, such as a network error, a `408`, `429` or `5xx` status, or an invalid response. A failure before the exchange, such as a missing proxy password, is logged at debug level |
+| `declined` | The STS [declined](../../token-exchange-endpoint.md#decline-http-400) with `gatekeeper_fallback: "default"` |
+
+Gatekeeper keeps a failure for 5 seconds for the same subject, actor, and resource, and then tries again. Concurrent requests share one exchange, and a client that disconnects does not end it. A decline is kept for 1 minute, as for any rule. An empty or `bot_subject` subject starts no exchange and has no skip reason.
+
+The upstream can trust the header: gatekeeper removes any value that the client sends in it, also when the name has `_` in place of `-`. This includes requests with the injection opt-out, requests from browser pages, MCP relay requests, and requests that a [host route](../guides/19-host-routes.md) sends elsewhere. A client value still selects a static credential on the same header, and that credential replaces it.
+
+**Clients without a shared token.** Set the variable of an `env` credential, such as `API_TOKEN` above, to an empty value to authorize clients by identity alone. When the rule has `always_inject: true` and the exchange succeeds, gatekeeper sends the request without the empty credential and removes a client value from its header. Without a token from the exchange, the request still gets a `403`. So does a request that would inject an empty `always_inject` credential, an empty credential that `match` selected, or a credential whose fetch failed, for example because its variable is not set.
+
+Without `always_inject: true`, a client that sends the header of another credential on the host gets no exchanged token. See [`always_inject`](./02-config-file.md#credentialsalways_inject).
+
+The token has the scheme `Bearer`, or the one in `prefix`, on every header that a `token-exchange` rule writes.
+
+`optional` is invalid on other source types, with `static_fallback: explicit`, and on a credential with `match`.
 
 ### resource_path_segments
 
