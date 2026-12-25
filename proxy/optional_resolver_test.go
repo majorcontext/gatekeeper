@@ -174,6 +174,43 @@ func TestOptionalWildcardRuleAppliesBesideAMatchOnlyHost(t *testing.T) {
 	}
 }
 
+func TestOptionalIsRefusedWithMatchAndExplicitFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*CredentialHeader)
+	}{
+		{"match", func(c *CredentialHeader) { c.Match = &RequestMatch{Header: "X-Select"} }},
+		{"static_fallback", func(c *CredentialHeader) { c.Source.StaticFallback = "explicit" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := optionalIdentity(hostKeys{h: "api.example.com"}, "declined")
+			tc.edit(&rule)
+			if err := NewProxy().SetCredentialResolverEntry(rule); err == nil || !strings.Contains(err.Error(), tc.name) {
+				t.Errorf("SetCredentialResolverEntry() = %v, want an error that names %s", err, tc.name)
+			}
+
+			var reached atomic.Bool
+			upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+			defer upstream.Close()
+			p := NewProxy()
+			p.SetContextResolver(func(string) (*RunContextData, bool) {
+				return &RunContextData{Policy: "permissive", Credentials: map[string][]CredentialHeader{"127.0.0.1": {rule}}}, true
+			})
+			req := httptest.NewRequest(http.MethodGet, upstream.URL, nil)
+			req.SetBasicAuth("run", "token")
+			req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
+			req.Header.Del("Authorization")
+			req.Header.Set("X-Select", "placeholder")
+			req.Header.Set("X-Identity", "forged")
+			rec := httptest.NewRecorder()
+			p.ServeHTTP(rec, req)
+			if reached.Load() || rec.Code != http.StatusBadGateway {
+				t.Errorf("run context: status %d, reached upstream %v; want 502 without a request", rec.Code, reached.Load())
+			}
+		})
+	}
+}
+
 func TestOptionalResolverOnProxyEndpoints(t *testing.T) {
 	for _, tc := range []struct {
 		target, skipReason string

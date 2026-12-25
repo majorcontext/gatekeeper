@@ -150,12 +150,6 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 	if cfg.StaticFallback != "" && cfg.StaticFallback != "auto" && cfg.StaticFallback != "explicit" {
 		return nil, fmt.Errorf("token-exchange source: unsupported static_fallback value %q (supported: auto, explicit)", cfg.StaticFallback)
 	}
-	if cfg.Optional && cfg.StaticFallback == "explicit" {
-		return nil, fmt.Errorf("token-exchange source: optional cannot be combined with static_fallback 'explicit', which refuses a request that has no token")
-	}
-	if cfg.Optional && cred.Match != nil {
-		return nil, fmt.Errorf("token-exchange source: optional cannot be combined with match, which makes this the only credential of the request")
-	}
 	if cfg.ResourcePathSegments < 0 {
 		return nil, fmt.Errorf("token-exchange source: resource_path_segments must not be negative")
 	}

@@ -214,16 +214,12 @@ func TestOptionalTokenExchange_LogsALocalError(t *testing.T) {
 
 func TestOptional_Validation(t *testing.T) {
 	te := SourceConfig{Type: "token-exchange", Endpoint: "https://sts.example.com/token", ClientID: "gk", ClientSecret: "s", SubjectFrom: "proxy-auth", Optional: true}
-	explicit := te
-	explicit.StaticFallback = "explicit"
 	for _, tc := range []struct {
 		name    string
 		cred    CredentialConfig
 		wantErr string
 	}{
 		{"token-exchange", CredentialConfig{Source: te}, ""},
-		{"static_fallback explicit", CredentialConfig{Source: explicit}, "static_fallback"},
-		{"match", CredentialConfig{Source: te, Match: &MatchConfig{Header: "X-Api-Key"}}, "match"},
 		{"static source", CredentialConfig{Source: SourceConfig{Type: "static", Value: "v", Optional: true}}, "token-exchange"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

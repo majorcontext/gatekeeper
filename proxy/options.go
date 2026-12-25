@@ -208,6 +208,12 @@ func (credential Credential) ValidateRequestPolicy() error {
 	if credential.AllowSameOriginPages && (credential.Match != nil || credential.Resolver != nil || credential.Postgres != nil || credential.Source.Type == "token-exchange") {
 		return fmt.Errorf("credentials: host %q grant %q: allow_same_origin_pages applies only to a static credential without match", credential.Host, credential.Grant)
 	}
+	if credential.Source.Optional && credential.Match != nil {
+		return fmt.Errorf("credentials: host %q grant %q: optional cannot be combined with match, which makes this the only credential of the request", credential.Host, credential.Grant)
+	}
+	if credential.Source.Optional && credential.Source.StaticFallback == "explicit" {
+		return fmt.Errorf("credentials: host %q grant %q: optional cannot be combined with static_fallback 'explicit', which refuses a request that has no token", credential.Host, credential.Grant)
+	}
 	for _, header := range []string{credential.Header, credential.Name} {
 		if header != "" && !httpguts.ValidHeaderFieldName(header) {
 			return fmt.Errorf("credentials: host %q grant %q: invalid header name %q", credential.Host, credential.Grant, header)
