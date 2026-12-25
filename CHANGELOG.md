@@ -4,11 +4,11 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
-## Unreleased
+## v0.48.0 — 2026-12-25
 
 ### Added
 
-- **A token exchange can be optional** (`credentialsource/tokenexchange.go`, `gatekeeper_tokenexchange.go`, `proxy/companion.go`) — `optional: true` on a `token-exchange` source sends the request with the host's other credentials when the exchange fails, takes longer than 2 seconds, or declines. Before, a failed exchange always failed the request, so an additional identity header made the host depend on the STS. Gatekeeper keeps a failure for 5 seconds for each subject and resource, and always removes a client value for the rule's header. The request log has `credential_skip_reason`, and the counter `proxy.credential.skips` counts the requests. The option is invalid with `static_fallback: explicit` and with `match`. The default is `false`, and such a rule still fails closed. New API: `proxy.SourceConfig.Optional`, `proxy.ResolverDeclined.SkipReason`, `proxy.RequestLogData.CredentialSkipReason`, `proxy.RecordCredentialSkip`, `credentialsource.TokenExchangeConfig.Optional`, `credentialsource.TokenExchangeFailed`.
+- **A token exchange can be optional** (`credentialsource/tokenexchange.go`, `gatekeeper_tokenexchange.go`, `proxy/companion.go`) — `optional: true` on a `token-exchange` source sends the request with the host's other credentials when the exchange fails, takes longer than 2 seconds, or declines. Before, a failed exchange always failed the request, so an additional identity header made the host depend on the STS. Gatekeeper keeps a failure for 5 seconds for each subject and resource, and always removes a client value for the rule's header. The request log has `credential_skip_reason`, and the counter `proxy.credential.skips` counts the requests. When the exchange of a rule with `always_inject` succeeds, a static credential that is [empty on purpose](docs/content/reference/03-credential-sources.md#optional) no longer refuses the request: it goes out with the identity and without that credential, so a client can be authorized by identity alone. The option is invalid with `static_fallback: explicit` and with `match`. The default is `false`, and such a rule still fails closed. New API: `proxy.SourceConfig.Optional`, `proxy.Credential.Empty`, `proxy.ResolverDeclined.SkipReason`, `proxy.RequestLogData.CredentialSkipReason`, `proxy.RecordCredentialSkip`, `credentialsource.TokenExchangeConfig.Optional`, `credentialsource.TokenExchangeFailed`.
 
 ### Fixed
 

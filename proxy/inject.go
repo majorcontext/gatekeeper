@@ -422,6 +422,10 @@ func injectCredentials(req *http.Request, creds []CredentialHeader, host, method
 		if w, ok := winners[key]; !ok || w != i {
 			continue
 		}
+		if c.withheld {
+			req.Header.Del(c.Name)
+			continue
+		}
 		req.Header.Set(c.Name, c.Value)
 		injected[key] = true
 		injectedCreds = append(injectedCreds, c)
@@ -516,7 +520,7 @@ func (p *Proxy) getCredentialsForRequest(ctxReq, innerReq *http.Request, host, p
 	}
 	winners, _ := selectCredentialWinners(innerReq, resolved.creds, nil)
 	for _, i := range winners {
-		if c := resolved.creds[i]; c.Unavailable {
+		if c := resolved.creds[i]; c.Unavailable && !c.withheld {
 			return resolvedCredentials{}, &CredentialRequiredError{Grant: c.Grant, Host: host, Unavailable: true}
 		}
 	}

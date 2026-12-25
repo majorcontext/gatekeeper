@@ -220,6 +220,11 @@ type Credential struct {
 	// request that selects it is refused. Every consumer must read
 	// credentials through getCredentialsForRequest.
 	Unavailable bool `yaml:"-"`
+	// Empty marks an Unavailable credential that the operator left empty on
+	// purpose. The identity of an AlwaysInject resolver with Source.Optional
+	// stands in for it: a request that carries the identity is sent without
+	// this credential and without a client value for its header.
+	Empty bool `yaml:"-"`
 
 	// Invalidate drops cached state that produced Value when the destination
 	// rejects the credential or reports an exhausted allowance.
@@ -233,6 +238,9 @@ type Credential struct {
 	// companion marks the result of an AlwaysInject resolver. A client value
 	// for its header selects nothing.
 	companion bool
+	// withheld marks an Empty credential that an identity stands in for. It
+	// is selected like any other, and its header is removed, not written.
+	withheld bool
 }
 
 // CredentialHeader is the resolved-header name for Credential.

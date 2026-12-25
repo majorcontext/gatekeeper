@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -161,6 +162,118 @@ func TestOptionalTokenExchange_EndToEnd(t *testing.T) {
 type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The shared token of the host is an env credential, so a deployment can leave
+// it empty on purpose and authorize its clients by identity alone.
+func TestOptionalTokenExchange_EmptySharedToken(t *testing.T) {
+	const optional = "optional: true"
+	const issued, declined = `{"access_token":"signed-identity"}`, `{"error":"invalid_target","gatekeeper_fallback":"default"}`
+	companions := map[string]string{"Cf-Access-Client-Id": "access-id", "Cf-Access-Client-Secret": "access-secret-value"}
+	with := func(extra map[string]string) map[string]string {
+		out := maps.Clone(companions)
+		maps.Copy(out, extra)
+		return out
+	}
+	identity := with(map[string]string{"X-Identity": "Bearer signed-identity"})
+	token := with(map[string]string{"Authorization": "Bearer vendor-token"})
+	both := with(map[string]string{"Authorization": "Bearer vendor-token", "X-Identity": "Bearer signed-identity"})
+
+	for _, tc := range []struct {
+		name, option, user string
+		shared             string // "unset" leaves the variable out, which is a failed fetch
+		emptyCompanion     bool
+		stsStatus          int
+		stsBody            string
+		want               map[string]string // nil means the request never reaches the host
+		wantStatus         int
+	}{
+		{"identity, token", optional, "alice", "vendor-token", false, 200, issued, both, 200},
+		{"identity, empty token", optional, "alice", "", false, 200, issued, identity, 200},
+		{"failure, token", optional, "alice", "vendor-token", false, 500, "", token, 200},
+		{"failure, empty token", optional, "alice", "", false, 500, "", nil, 403},
+		{"decline, token", optional, "alice", "vendor-token", false, 400, declined, token, 200},
+		{"decline, empty token", optional, "alice", "", false, 400, declined, nil, 403},
+		{"no subject, empty token", optional, "-", "", false, 200, issued, nil, 403},
+
+		{"failed fetch, identity", optional, "alice", "unset", false, 200, issued, nil, 403},
+		{"failed fetch, failure", optional, "alice", "unset", false, 500, "", nil, 403},
+		{"failed fetch, decline", optional, "alice", "unset", false, 400, declined, nil, 403},
+		{"empty companion, identity", optional, "alice", "vendor-token", true, 200, issued, nil, 403},
+
+		{"not optional, identity, token", "", "alice", "vendor-token", false, 200, issued, both, 200},
+		{"not optional, identity, empty token", "", "alice", "", false, 200, issued, nil, 403},
+		{"not optional, failure, token", "", "alice", "vendor-token", false, 500, "", nil, 502},
+		{"not optional, failure, empty token", "", "alice", "", false, 500, "", nil, 502},
+		{"not optional, decline, empty token", "", "alice", "", false, 400, declined, nil, 403},
+	} {
+		for client, headers := range map[string]map[string]string{
+			"no header":       nil,
+			"placeholder":     {"Authorization": "Bearer placeholder"},
+			"forged identity": {"X-Identity": "forged"},
+			"both":            {"Authorization": "Bearer placeholder", "X-Identity": "forged"},
+		} {
+			t.Run(tc.name+"/"+client, func(t *testing.T) {
+				sts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(tc.stsStatus)
+					io.WriteString(w, tc.stsBody)
+				}))
+				defer sts.Close()
+				var got []http.Header
+				backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					got = append(got, r.Header.Clone())
+				}))
+				defer backend.Close()
+
+				t.Setenv("SHARED_TOKEN", tc.shared)
+				if tc.shared == "unset" {
+					os.Unsetenv("SHARED_TOKEN")
+				}
+				replace := []string{"STS_URL", sts.URL, "OPTIONAL", tc.option, "{type: static, value: vendor-token}", "{type: env, var: SHARED_TOKEN}"}
+				if tc.emptyCompanion {
+					t.Setenv("COMPANION", "")
+					replace = append(replace, "{type: static, value: access-id}", "{type: env, var: COMPANION}")
+				}
+				cfg, err := ParseConfig([]byte(strings.NewReplacer(replace...).Replace(optionalConfig)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				srv := newBareServer(t)
+				if err := srv.loadCredentials(t.Context(), cfg); err != nil {
+					t.Fatal(err)
+				}
+				req := httptest.NewRequest(http.MethodGet, backend.URL+"/v1", nil)
+				req.Header.Set("Proxy-Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(tc.user+":pw")))
+				for k, v := range headers {
+					req.Header.Set(k, v)
+				}
+				rec := httptest.NewRecorder()
+				srv.proxy.ServeHTTP(rec, req)
+
+				if rec.Code != tc.wantStatus {
+					t.Errorf("status = %d, want %d", rec.Code, tc.wantStatus)
+				}
+				if tc.want == nil {
+					if len(got) != 0 {
+						t.Errorf("a refused request reached the host with %v", got[0])
+					}
+					return
+				}
+				if len(got) != 1 {
+					t.Fatalf("upstream requests = %d, want 1", len(got))
+				}
+				for _, name := range []string{"Authorization", "Cf-Access-Client-Id", "Cf-Access-Client-Secret", "X-Identity"} {
+					var want []string
+					if v, ok := tc.want[name]; ok {
+						want = []string{v}
+					}
+					if v := got[0].Values(name); !slices.Equal(v, want) {
+						t.Errorf("upstream %s = %q, want %q", name, v, want)
+					}
+				}
+			})
+		}
+	}
+}
 
 func TestOptionalTokenExchange_TimeoutDeclines(t *testing.T) {
 	orig := http.DefaultTransport

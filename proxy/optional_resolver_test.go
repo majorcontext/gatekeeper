@@ -174,6 +174,60 @@ func TestOptionalWildcardRuleAppliesBesideAMatchOnlyHost(t *testing.T) {
 	}
 }
 
+func TestIdentityStandsInForAnEmptyCredential(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		edit       func(rule, shared *CredentialHeader)
+		headers    map[string]string
+		want       map[string]string
+		wantStatus int
+	}{
+		{
+			name:    "the client names the empty credential, so it gets no other one",
+			headers: map[string]string{"Authorization": "Bearer placeholder"},
+			want:    map[string]string{"X-Identity": "signed-identity"},
+		},
+		{
+			name:    "the client names another credential",
+			headers: map[string]string{"X-Api-Key": "placeholder"},
+			want:    map[string]string{"X-Api-Key": "real-key", "X-Identity": "signed-identity"},
+		},
+		{
+			name: "the client names none",
+			want: map[string]string{"X-Api-Key": "real-key", "X-Identity": "signed-identity"},
+		},
+		{
+			name: "a match selects the empty credential",
+			edit: func(_, shared *CredentialHeader) {
+				shared.Match = &RequestMatch{Header: "Authorization"}
+			},
+			headers:    map[string]string{"Authorization": "Bearer placeholder"},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "the rule is not always_inject",
+			edit:       func(rule, _ *CredentialHeader) { rule.AlwaysInject = false },
+			headers:    map[string]string{"Authorization": "Bearer placeholder"},
+			wantStatus: http.StatusForbidden,
+		},
+	} {
+		for _, host := range ruleHosts() {
+			t.Run(host.name+"/"+tc.name, func(t *testing.T) {
+				row := contractRow{name: tc.name, headers: tc.headers, want: tc.want, wantStatus: tc.wantStatus}
+				host.apply(&row, func(k hostKeys, _ *atomic.Int32) []CredentialHeader {
+					rule, shared := optionalIdentity(k, ""), staticFor(k, "Authorization", "")
+					rule.AlwaysInject, shared.Unavailable, shared.Empty = true, true, true
+					if tc.edit != nil {
+						tc.edit(&rule, &shared)
+					}
+					return []CredentialHeader{rule, shared, staticFor(k, "X-Api-Key", "real-key")}
+				})
+				runRuleRow(t, row)
+			})
+		}
+	}
+}
+
 func TestOptionalIsRefusedWithMatchAndExplicitFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name string

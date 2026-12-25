@@ -58,6 +58,7 @@ func (p *Proxy) resolveCredentialsForRequest(ctxReq, innerReq *http.Request, hos
 	}
 	for _, c := range res.creds {
 		if !answersHeader(own, c.Name) {
+			c.withheld = rule.optional && len(own) > 0 && c.Empty && !c.AlwaysInject
 			creds = append(creds, c)
 		}
 	}
