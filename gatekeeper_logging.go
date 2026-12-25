@@ -68,6 +68,9 @@ func (s *Server) installRequestLogger() {
 		if data.InjectionOptOut {
 			attrs = append(attrs, slog.Bool("injection_opt_out", true))
 		}
+		if data.CredentialSkipReason != "" {
+			attrs = append(attrs, slog.String("credential_skip_reason", data.CredentialSkipReason))
+		}
 		if data.RouteUpstream != "" {
 			attrs = append(attrs, slog.String("route_upstream", data.RouteUpstream))
 		}
@@ -136,6 +139,9 @@ func (s *Server) installRequestLogger() {
 			args[i] = a
 		}
 		s.log().Log(logCtx, level, "request", args...)
+		if data.CredentialSkipReason != "" {
+			proxy.RecordCredentialSkip(logCtx, data.Host, data.CredentialSkipReason)
+		}
 
 		// OpenTelemetry span enrichment
 		if data.Ctx != nil {
@@ -172,6 +178,9 @@ func (s *Server) installRequestLogger() {
 				}
 				if data.InjectionOptOut {
 					spanAttrs = append(spanAttrs, attribute.Bool("injection_opt_out", true))
+				}
+				if data.CredentialSkipReason != "" {
+					spanAttrs = append(spanAttrs, attribute.String("credential_skip_reason", data.CredentialSkipReason))
 				}
 				if data.RouteUpstream != "" {
 					spanAttrs = append(spanAttrs, attribute.String("route_upstream", data.RouteUpstream))

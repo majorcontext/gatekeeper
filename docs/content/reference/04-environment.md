@@ -91,6 +91,7 @@ Gatekeeper registers the following OTel resource attributes at startup:
 | `proxy.request.count` | Counter | Total number of proxy requests |
 | `proxy.credential.injections` | Counter | Total number of credential injections |
 | `proxy.policy.denials` | Counter | Total number of policy denials |
+| `proxy.credential.skips` | Counter | Total number of requests sent without an optional credential |
 
 ---
 

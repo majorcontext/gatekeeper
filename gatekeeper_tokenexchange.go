@@ -30,6 +30,7 @@ type tokenExchangeResolverConfig struct {
 	StaticFallback   string
 
 	ResourcePathSegments int
+	Optional             bool
 }
 
 func newTokenExchangeResolver(cfg tokenExchangeResolverConfig) proxy.CredentialResolver {
@@ -42,6 +43,7 @@ func newTokenExchangeResolver(cfg tokenExchangeResolverConfig) proxy.CredentialR
 			Resource:         cfg.Resource,
 			SubjectTokenType: cfg.SubjectTokenType,
 			ActorTokenType:   cfg.ActorTokenType,
+			Optional:         cfg.Optional,
 		},
 		SubjectHeader:        cfg.SubjectHeader,
 		SubjectFrom:          cfg.SubjectFrom,
@@ -61,7 +63,19 @@ func newTokenExchangeResolver(cfg tokenExchangeResolverConfig) proxy.CredentialR
 		explicit := cfg.StaticFallback == "explicit"
 		var declined *credentialsource.TokenExchangeDeclined
 		if errors.As(err, &declined) {
-			return nil, &proxy.ResolverDeclined{ExplicitOnly: explicit, Grant: cfg.Grant, UpgradeHint: proxy.UpgradeHint(declined.Upgrade), Invalidate: declined.Invalidate}
+			skipReason := ""
+			if cfg.Optional {
+				skipReason = "declined"
+			}
+			return nil, &proxy.ResolverDeclined{ExplicitOnly: explicit, Grant: cfg.Grant, UpgradeHint: proxy.UpgradeHint(declined.Upgrade), Invalidate: declined.Invalidate, SkipReason: skipReason}
+		}
+		if err != nil && cfg.Optional {
+			skipReason := "error"
+			var failed *credentialsource.TokenExchangeFailed
+			if errors.As(err, &failed) {
+				skipReason = failed.Reason
+			}
+			return nil, &proxy.ResolverDeclined{Grant: cfg.Grant, SkipReason: skipReason}
 		}
 		var notFound *credentialsource.TokenExchangeNotFound
 		if explicit && errors.As(err, &notFound) {
@@ -133,6 +147,12 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 	if cfg.StaticFallback != "" && cfg.StaticFallback != "auto" && cfg.StaticFallback != "explicit" {
 		return nil, fmt.Errorf("token-exchange source: unsupported static_fallback value %q (supported: auto, explicit)", cfg.StaticFallback)
 	}
+	if cfg.Optional && cfg.StaticFallback == "explicit" {
+		return nil, fmt.Errorf("token-exchange source: optional cannot be combined with static_fallback 'explicit', which refuses a request that has no token")
+	}
+	if cfg.Optional && cred.Match != nil {
+		return nil, fmt.Errorf("token-exchange source: optional cannot be combined with match, which makes this the only credential of the request")
+	}
 	if cfg.ResourcePathSegments < 0 {
 		return nil, fmt.Errorf("token-exchange source: resource_path_segments must not be negative")
 	}
@@ -147,7 +167,7 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 	}
 	// Reject extraneous fields from other source types
 	if cfg.Var != "" || cfg.Value != "" || cfg.Command != "" || cfg.TTL != "" || cfg.Secret != "" || cfg.Region != "" || cfg.Project != "" || cfg.Version != "" || cfg.AppID != "" || cfg.InstallationID != "" || cfg.PrivateKeyPath != "" || cfg.PrivateKeyEnv != "" || cfg.Scopes != "" || cfg.ADC || cfg.TargetServiceAccount != "" {
-		return nil, fmt.Errorf("token-exchange source only uses 'endpoint', 'client_id', 'client_secret'/'client_secret_env', 'subject_header'/'subject_from', 'bot_subject', 'static_fallback', 'actor_token_from', 'actor_token_type', 'subject_token_type', 'resource', and 'resource_path_segments'; found extraneous fields")
+		return nil, fmt.Errorf("token-exchange source only uses 'endpoint', 'client_id', 'client_secret'/'client_secret_env', 'subject_header'/'subject_from', 'bot_subject', 'static_fallback', 'actor_token_from', 'actor_token_type', 'subject_token_type', 'resource', 'resource_path_segments', and 'optional'; found extraneous fields")
 	}
 
 	clientSecret := cfg.ClientSecret
@@ -174,6 +194,7 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 				Resource:         cfg.Resource,
 				SubjectTokenType: cfg.SubjectTokenType,
 				ActorTokenType:   cfg.ActorTokenType,
+				Optional:         cfg.Optional,
 			})
 			shared[cred.Source] = src
 		}
@@ -197,6 +218,7 @@ func resolveSharedTokenExchange(cred CredentialConfig, shared map[SourceConfig]*
 		Format:               cred.Format,
 		StaticFallback:       cfg.StaticFallback,
 		ResourcePathSegments: cfg.ResourcePathSegments,
+		Optional:             cfg.Optional,
 	}), nil
 }
 

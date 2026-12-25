@@ -485,6 +485,58 @@ Target resource URI included in the token exchange request.
 - **Required:** No
 - **Default:** —
 
+### optional
+
+Lets a request proceed without this credential. Use it for an identity header that adds information to a request which the host's other credentials already authorize.
+
+```yaml
+credentials:
+  - host: api.example.com
+    header: CF-Access-Client-Id
+    always_inject: true
+    source: {type: env, var: ACCESS_CLIENT_ID}
+  - host: api.example.com
+    header: CF-Access-Client-Secret
+    always_inject: true
+    source: {type: env, var: ACCESS_CLIENT_SECRET}
+  - host: api.example.com
+    source: {type: env, var: API_TOKEN}
+  - host: api.example.com
+    header: X-Identity
+    always_inject: true
+    source:
+      type: token-exchange
+      endpoint: https://sts.example.com/token
+      client_id: gatekeeper
+      client_secret_env: STS_CLIENT_SECRET
+      subject_from: proxy-auth
+      resource: https://api.example.com
+      optional: true
+```
+
+- **Type:** `bool`
+- **Required:** No
+- **Default:** `false`, which fails the request with `502` when the exchange fails
+
+When there is no token, gatekeeper selects the host's static credentials as if the rule were absent. The request log and the `proxy.credential.skips` counter give the reason:
+
+| `credential_skip_reason` | Meaning |
+|---|---|
+| `timeout` | The exchange took longer than 2 seconds |
+| `refused` | The STS answered with a `4xx` status |
+| `error` | Any other failure, such as a network error, a `5xx` status, or an invalid response |
+| `declined` | The STS [declined](../../token-exchange-endpoint.md#decline-http-400) with `gatekeeper_fallback: "default"` |
+
+Gatekeeper keeps a failure for 5 seconds for the same subject, actor, and resource, and then tries again. Concurrent requests share one exchange, and a client that disconnects does not end it. A decline is kept for 1 minute, as for any rule. An empty or `bot_subject` subject starts no exchange and has no skip reason.
+
+The upstream can trust the header: gatekeeper removes any value that the client sends in it, also when the name has `_` in place of `-`. This includes requests with the injection opt-out, requests from browser pages, MCP relay requests, and requests that a [host route](../guides/19-host-routes.md) sends elsewhere. A client value still selects a static credential on the same header, and that credential replaces it.
+
+Without `always_inject: true`, a client that sends the header of another credential on the host gets no exchanged token. See [`always_inject`](./02-config-file.md#credentialsalways_inject).
+
+The token has the scheme `Bearer`, or the one in `prefix`, on every header that a `token-exchange` rule writes.
+
+`optional` is invalid on other source types, with `static_fallback: explicit`, and on a credential with `match`.
+
 ### resource_path_segments
 
 Number of leading path segments of the request to append to `resource`. The token cache then holds one entry for each subject, actor, and resulting resource. Requires `resource`. See [One token per resource](../guides/06-token-exchange.md#one-token-per-resource).

@@ -34,6 +34,7 @@ type otelInstruments struct {
 	requestCount    metric.Int64Counter
 	credInjections  metric.Int64Counter
 	policyDenials   metric.Int64Counter
+	credSkips       metric.Int64Counter
 	exchangeDrops   metric.Int64Counter
 }
 
@@ -72,6 +73,7 @@ func newOTelInstruments(opts OTelOptions, scope otelScope) (*otelInstruments, er
 	if scope == scopeRecord {
 		in.credInjections = counter("proxy.credential.injections", "Total number of credential injections")
 		in.policyDenials = counter("proxy.policy.denials", "Total number of policy denials")
+		in.credSkips = counter("proxy.credential.skips", "Total number of requests sent without an optional credential")
 		in.exchangeDrops = counter("proxy.exchange_log.dropped", "Model exchanges dropped because the log queue or the body budget was full, or the log was closed")
 		return in, errors.Join(errs...)
 	}
@@ -116,6 +118,17 @@ func RecordPolicyDenial(ctx context.Context, scope, rule string) {
 		metric.WithAttributes(
 			attribute.String("proxy.policy.scope", scope),
 			attribute.String("proxy.policy.rule", rule),
+		),
+	)
+}
+
+// RecordCredentialSkip records that a request went out without an optional
+// credential. Called from the request logger callback.
+func RecordCredentialSkip(ctx context.Context, host, reason string) {
+	globalInstruments().credSkips.Add(ctx, 1,
+		metric.WithAttributes(
+			attribute.String("server.address", host),
+			attribute.String("proxy.credential.skip_reason", reason),
 		),
 	)
 }

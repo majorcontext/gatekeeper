@@ -38,6 +38,9 @@ type ResolverDeclined struct {
 	// on the same statuses as CredentialHeader.Invalidate, so a credential
 	// granted since the decline applies to the client's retry.
 	Invalidate func()
+	// SkipReason says why an optional credential is missing from the request.
+	// It goes to the request log and must hold no secret.
+	SkipReason string
 }
 
 // CredentialRequiredError reports a request that an explicit-only decline
@@ -97,6 +100,10 @@ type resolvedCredentials struct {
 	creds []CredentialHeader
 	// declined is set when the host's resolver deferred to creds.
 	declined *ResolverDeclined
+	// matched is set when a credential with a Match decided the request.
+	matched bool
+	// skipReason is the ResolverDeclined.SkipReason of an optional credential.
+	skipReason string
 }
 
 // settleUpstreamResponse evicts the cached state behind a request the

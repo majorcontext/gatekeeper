@@ -63,6 +63,7 @@ Gatekeeper emits one wide structured log entry per request at completion. Each l
 | `credential_injected` | Whether any credential was injected |
 | `injected_headers` | Comma-separated list of injected header names |
 | `grants` | Comma-separated list of grant names used |
+| `credential_skip_reason` | Why an [`optional`](../reference/03-credential-sources.md#optional) token exchange gave no credential: `timeout`, `refused`, `error`, or `declined` |
 | `route_upstream` | Host of the upstream that a [host route](../guides/19-host-routes.md) sent the request to |
 | `denied` | Whether the request was denied by policy |
 | `deny_reason` | Denial reason (e.g., `Host not in allow list: example.com`) |
@@ -148,7 +149,7 @@ This ensures that all structured logs — not just request logs — appear in th
 
 ## Metrics
 
-Four metrics instruments are registered under the `gatekeeper` meter:
+Five metrics instruments are registered under the `gatekeeper` meter:
 
 | Metric | Type | Description |
 |---|---|---|
@@ -156,6 +157,7 @@ Four metrics instruments are registered under the `gatekeeper` meter:
 | `proxy.request.count` | Int64 Counter | Total number of proxy requests |
 | `proxy.credential.injections` | Int64 Counter | Credential injections by host and header |
 | `proxy.policy.denials` | Int64 Counter | Policy denials by scope and rule |
+| `proxy.credential.skips` | Int64 Counter | Requests sent without an optional credential, by host and reason |
 
 ## Configuration
 

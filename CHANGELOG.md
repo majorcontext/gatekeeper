@@ -4,6 +4,16 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## Unreleased
+
+### Added
+
+- **A token exchange can be optional** (`credentialsource/tokenexchange.go`, `gatekeeper_tokenexchange.go`, `proxy/companion.go`) — `optional: true` on a `token-exchange` source sends the request with the host's other credentials when the exchange fails, takes longer than 2 seconds, or declines. Before, a failed exchange always failed the request, so an additional identity header made the host depend on the STS. Gatekeeper keeps a failure for 5 seconds for each subject and resource, and always removes a client value for the rule's header. The request log has `credential_skip_reason`, and the counter `proxy.credential.skips` counts the requests. The option is invalid with `static_fallback: explicit` and with `match`. The default is `false`, and such a rule still fails closed. New API: `proxy.SourceConfig.Optional`, `proxy.ResolverDeclined.SkipReason`, `proxy.RequestLogData.CredentialSkipReason`, `proxy.RecordCredentialSkip`, `credentialsource.TokenExchangeConfig.Optional`, `credentialsource.TokenExchangeFailed`.
+
+### Fixed
+
+- **`always_inject` applies beside a resolver and a matched credential** (`proxy/companion.go`, `proxy/inject.go`) — a static credential with `always_inject: true` was dropped when a `token-exchange` rule on the host succeeded, when a credential with `match` was selected, and when `static_fallback: explicit` limited the fallback. It is now sent. On a `token-exchange` rule without `match` the setting had no effect. It now adds the exchanged token to the credentials that the host sends without the rule, so remove it from a rule that must stay an alternative to them. Credentials without `always_inject` behave as before.
+
 ## v0.47.0 — 2026-12-24
 
 ### Added

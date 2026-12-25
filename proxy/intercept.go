@@ -355,9 +355,11 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				AuthInjected:    len(credResult.InjectedHeaders) > 0,
 				InjectedHeaders: credResult.InjectedHeaders,
 				Grants:          credResult.Grants,
-				Denied:          llmDenied,
-				DenyReason:      llmDenyReason,
-				ClientAddr:      r.RemoteAddr,
+
+				CredentialSkipReason: resolved.skipReason,
+				Denied:               llmDenied,
+				DenyReason:           llmDenyReason,
+				ClientAddr:           r.RemoteAddr,
 			}
 			reqStart := reqStartFromContext(req.Context())
 			if p.exchangeLog != nil {
@@ -405,6 +407,7 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				ex, _ := req.Context().Value(interceptExchangeKey{}).(*exchange)
 				ex.fail(err, status)
 			}
+			resolved, _ := req.Context().Value(interceptCredsKey{}).(resolvedCredentials)
 			credResult, _ := req.Context().Value(interceptCredResultKey{}).(credentialInjectionResult)
 			logURL, _ := req.Context().Value(interceptLogURLKey{}).(string)
 			if logURL == "" {
@@ -434,6 +437,8 @@ func (p *Proxy) handleConnectWithInterception(w http.ResponseWriter, r *http.Req
 				AuthInjected:    len(credResult.InjectedHeaders) > 0,
 				InjectedHeaders: credResult.InjectedHeaders,
 				Grants:          credResult.Grants,
+
+				CredentialSkipReason: resolved.skipReason,
 			})
 		},
 	}

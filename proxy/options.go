@@ -455,7 +455,10 @@ func (p *Proxy) SetCredentialResolverEntry(credential CredentialHeader, stripHea
 	if credential.Match != nil {
 		return p.registerMatchedCredential(credential, resolver, stripHeaders, false)
 	}
-	p.SetCredentialResolverWithStripHeaders(host, resolver, stripHeaders...)
+	p.setCredentialResolver(host, credentialResolverEntry{
+		resolve: resolver, stripHeaders: stripHeaders, declared: true,
+		header: credential.Name, alwaysInject: credential.AlwaysInject, optional: credential.Source.Optional,
+	})
 	return nil
 }
 
