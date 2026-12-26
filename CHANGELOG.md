@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.48.1 — 2026-12-26
+
+### Security
+
+- **Go 1.27.5 and golang.org/x/net v0.64.0** (`go.mod`, `cmd/gatekeeper/Dockerfile`) — fixes six vulnerabilities that gatekeeper can reach: GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052, in `net/http`, `net/http/httputil`, `mime/multipart` and `encoding/json`. GO-2026-7051 and GO-2026-7052 also affect `golang.org/x/net`, whose `idna` package normalizes target hosts. Programs that import gatekeeper as a library now need Go 1.27.5 or later.
+
 ## v0.48.0 — 2026-12-25
 
 ### Added

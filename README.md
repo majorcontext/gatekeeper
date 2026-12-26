@@ -26,7 +26,7 @@ Gatekeeper also runs an optional [Postgres data plane](#postgres-data-plane) —
 go install go.majorcontext.com/gatekeeper/cmd/gatekeeper@latest
 ```
 
-**Requires:** Go 1.27.4+
+**Requires:** Go 1.27.5+
 
 Or pull the published Docker image:
 
