@@ -4,6 +4,12 @@ Gatekeeper is a standalone credential-injecting TLS-intercepting proxy. It trans
 
 Gatekeeper is pre-1.0. The configuration schema and credential source interface may change between minor versions.
 
+## v0.48.2 — 2026-12-29
+
+### Security
+
+- **OTLP log exporter v0.24.0** (`go.mod`) — `go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp` moves from v0.23.0 to v0.24.0, and the OpenTelemetry API and SDK modules move from v1.47.0 to v1.48.0. It fixes GHSA-g3pw-h497-xqr9 (malformed header settings could put credentials in diagnostics), GHSA-fjhj-hvgg-j937 (a large `Retry-After` could bypass the retry budget) and GHSA-49pp-h3pg-v763 (one string with invalid UTF-8 dropped a whole export batch). Dependabot alerts #8, #9 and #10, pull request #150. The trace and metric exporters stay at v1.47.0, and the same three advisories also name them.
+
 ## v0.48.1 — 2026-12-26
 
 ### Security
