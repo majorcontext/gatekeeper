@@ -5,7 +5,15 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	otellog "go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/log/global"
 )
 
 // TestOtelSDKDisabled pins the OTEL_SDK_DISABLED semantics: per the
@@ -132,5 +140,93 @@ func TestLogOTelError_MarksAsOTelDiagnostic(t *testing.T) {
 	})
 	if !marked {
 		t.Errorf("logOTelError record missing %s=true attribute, so newLogger's bridge filter can't exclude it from the OTel log-export pipeline", otelDiagnosticKey)
+	}
+}
+
+// TestInitOTel_MalformedLogHeadersStayOutOfLogs pins GHSA-g3pw-h497-xqr9: one
+// malformed entry in OTEL_EXPORTER_OTLP_LOGS_HEADERS made the log exporter
+// report the whole setting, valid credentials included, to the OTel error
+// handler, which logOTelError writes at DEBUG.
+func TestInitOTel_MalformedLogHeadersStayOutOfLogs(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "authorization=DEMO_SECRET,broken")
+
+	var buf bytes.Buffer
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+	t.Cleanup(func() { _ = shutdown(context.Background()) })
+
+	got := buf.String()
+	if !bytes.Contains(buf.Bytes(), []byte("invalid header")) {
+		t.Fatalf("malformed header setting was not reported; got %q", got)
+	}
+	if bytes.Contains(buf.Bytes(), []byte("DEMO_SECRET")) {
+		t.Errorf("log output contains the header credential: %q", got)
+	}
+}
+
+// TestInitOTel_HugeRetryAfterDoesNotStallLogExport pins GHSA-fjhj-hvgg-j937:
+// "Retry-After: 9223372037" overflowed the log exporter's retry budget check,
+// so it waited for that delay until the export deadline ended it.
+func TestInitOTel_HugeRetryAfterDoesNotStallLogExport(t *testing.T) {
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/logs" {
+			w.Header().Set("Retry-After", "9223372037")
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+
+	var record otellog.Record
+	global.GetLoggerProvider().Logger("test").Emit(context.Background(), record)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("shutdown waited for the collector's Retry-After delay: %v", err)
+	}
+}
+
+// TestInitOTel_InvalidUTF8DoesNotDropLogBatch pins GHSA-49pp-h3pg-v763: one
+// request with "User-Agent: test-\xff" made protobuf marshaling fail with
+// "string field contains invalid UTF-8", so no record of its batch was sent.
+func TestInitOTel_InvalidUTF8DoesNotDropLogBatch(t *testing.T) {
+	var exports atomic.Int64
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/logs" {
+			exports.Add(1)
+		}
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+
+	logger := slog.New(otelslog.NewHandler("test"))
+	logger.Info("request", "user_agent", "clean")
+	logger.Info("request", "user_agent", "test-\xff")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		t.Errorf("shutdown: %v", err)
+	}
+	if exports.Load() == 0 {
+		t.Error("collector received no log export")
 	}
 }
