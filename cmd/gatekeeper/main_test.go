@@ -7,11 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go.majorcontext.com/gatekeeper/proxy"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/log/global"
 )
@@ -228,5 +232,103 @@ func TestInitOTel_InvalidUTF8DoesNotDropLogBatch(t *testing.T) {
 	}
 	if exports.Load() == 0 {
 		t.Error("collector received no log export")
+	}
+}
+
+// TestInitOTel_MalformedMetricHeadersStayOutOfStderr pins GHSA-g3pw-h497-xqr9
+// for metrics: a malformed value in OTEL_EXPORTER_OTLP_METRICS_HEADERS was
+// printed as written, credential included. The exporter writes this to stderr
+// through the OTel internal logger, so the test reads a child process.
+func TestInitOTel_MalformedMetricHeadersStayOutOfStderr(t *testing.T) {
+	if os.Getenv("GATEKEEPER_TEST_INIT_OTEL") == "1" {
+		shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+		if err != nil {
+			t.Fatalf("initOTel: %v", err)
+		}
+		_ = shutdown(context.Background())
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestInitOTel_MalformedMetricHeadersStayOutOfStderr$")
+	cmd.Env = append(os.Environ(),
+		"GATEKEEPER_TEST_INIT_OTEL=1",
+		"OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:1",
+		"OTEL_EXPORTER_OTLP_METRICS_HEADERS=authorization=DEMO_SECRET%zz",
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("child process: %v\n%s", err, out)
+	}
+	if !bytes.Contains(out, []byte("OTEL_EXPORTER_OTLP_METRICS_HEADERS")) && !bytes.Contains(out, []byte("escape header value")) {
+		t.Fatalf("malformed header setting was not reported; got %q", out)
+	}
+	if bytes.Contains(out, []byte("DEMO_SECRET")) {
+		t.Errorf("process output contains the header credential: %q", out)
+	}
+}
+
+// TestInitOTel_HugeRetryAfterDoesNotStallMetricExport pins
+// GHSA-fjhj-hvgg-j937 for metrics: "Retry-After: 9223372037" overflowed the
+// retry budget check, so the export waited until its deadline ended it.
+func TestInitOTel_HugeRetryAfterDoesNotStallMetricExport(t *testing.T) {
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/metrics" {
+			w.Header().Set("Retry-After", "9223372037")
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+
+	counter, err := otel.Meter("test").Int64Counter("test.requests")
+	if err != nil {
+		t.Fatalf("Int64Counter: %v", err)
+	}
+	counter.Add(context.Background(), 1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("shutdown waited for the collector's Retry-After delay: %v", err)
+	}
+}
+
+// TestInitOTel_InvalidUTF8DoesNotDropMetricBatch pins GHSA-49pp-h3pg-v763 for
+// metrics: a proxy request for "http://%ff.example/" puts a byte that is not
+// UTF-8 in the server.address attribute, and protobuf marshaling then rejected
+// the whole metric export.
+func TestInitOTel_InvalidUTF8DoesNotDropMetricBatch(t *testing.T) {
+	var exports atomic.Int64
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/metrics" {
+			exports.Add(1)
+		}
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+
+	handler, err := proxy.NewOTelHandler(http.NotFoundHandler(), proxy.OTelOptions{})
+	if err != nil {
+		t.Fatalf("NewOTelHandler: %v", err)
+	}
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://%ff.example/", nil))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		t.Errorf("shutdown: %v", err)
+	}
+	if exports.Load() == 0 {
+		t.Error("collector received no metric export")
 	}
 }
