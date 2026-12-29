@@ -16,6 +16,7 @@ import (
 	"go.majorcontext.com/gatekeeper/proxy"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/log/global"
 )
@@ -330,5 +331,108 @@ func TestInitOTel_InvalidUTF8DoesNotDropMetricBatch(t *testing.T) {
 	}
 	if exports.Load() == 0 {
 		t.Error("collector received no metric export")
+	}
+}
+
+// TestInitOTel_MalformedTraceHeadersStayOutOfStderr pins GHSA-g3pw-h497-xqr9
+// for the trace exporter, which wrote the malformed value, credential included,
+// to stderr through the OTel internal logger. That logger holds the process
+// stderr from startup, so the test reads the output of a child process.
+func TestInitOTel_MalformedTraceHeadersStayOutOfStderr(t *testing.T) {
+	const childEnv = "GATEKEEPER_TEST_TRACE_HEADERS_CHILD"
+	if os.Getenv(childEnv) == "1" {
+		shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+		if err != nil {
+			t.Fatalf("initOTel: %v", err)
+		}
+		_ = shutdown(context.Background())
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestInitOTel_MalformedTraceHeadersStayOutOfStderr$")
+	cmd.Env = append(os.Environ(),
+		childEnv+"=1",
+		"OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:1",
+		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:1/v1/traces",
+		"OTEL_EXPORTER_OTLP_TRACES_HEADERS=authorization=DEMO_SECRET%zz",
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("child process: %v\n%s", err, out)
+	}
+	if !bytes.Contains(out, []byte("OTEL_EXPORTER_OTLP_TRACES_HEADERS")) && !bytes.Contains(out, []byte("escape header value")) {
+		t.Fatalf("malformed header setting was not reported; got %q", out)
+	}
+	if bytes.Contains(out, []byte("DEMO_SECRET")) {
+		t.Errorf("process output contains the header credential: %q", out)
+	}
+}
+
+// TestInitOTel_HugeRetryAfterDoesNotStallTraceExport pins GHSA-fjhj-hvgg-j937
+// for the trace exporter: "Retry-After: 9223372037" overflowed its retry budget
+// check.
+func TestInitOTel_HugeRetryAfterDoesNotStallTraceExport(t *testing.T) {
+	var attempts atomic.Int64
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/traces" {
+			attempts.Add(1)
+			w.Header().Set("Retry-After", "9223372037")
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", collector.URL+"/v1/traces")
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+
+	_, span := otel.Tracer("test").Start(context.Background(), "request")
+	span.End()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("shutdown waited for the collector's Retry-After delay: %v", err)
+	}
+	if attempts.Load() == 0 {
+		t.Error("collector received no trace export")
+	}
+}
+
+// TestInitOTel_InvalidUTF8DoesNotDropTraceBatch pins GHSA-49pp-h3pg-v763 for
+// the trace exporter: one span with "User-Agent: test-\xff" made protobuf
+// marshaling fail, so no span of its batch was sent.
+func TestInitOTel_InvalidUTF8DoesNotDropTraceBatch(t *testing.T) {
+	var exports atomic.Int64
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/traces" {
+			exports.Add(1)
+		}
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", collector.URL+"/v1/traces")
+
+	shutdown, err := initOTel(context.Background(), func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("initOTel: %v", err)
+	}
+
+	for _, userAgent := range []string{"clean", "test-\xff"} {
+		_, span := otel.Tracer("test").Start(context.Background(), "request")
+		span.SetAttributes(attribute.String("user_agent", userAgent))
+		span.End()
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		t.Errorf("shutdown: %v", err)
+	}
+	if exports.Load() == 0 {
+		t.Error("collector received no trace export")
 	}
 }
